@@ -1857,6 +1857,7 @@ window.__ovl = () => { const L = lastTrace, ph = lastPhoto; if (!L || !ph || !cu
   const pad = w * 0.45, x0 = Math.max(0, Math.min(...xs) - pad), y0 = Math.max(0, Math.min(...P.map(p => p[1])) - pad), x1 = Math.min(cv.width, Math.max(...xs) + pad), y1 = Math.min(cv.height, Math.max(...P.map(p => p[1])) + pad);
   const c = document.createElement('canvas'), k = 700 / (x1 - x0); c.width = 700; c.height = Math.round((y1 - y0) * k); const g = c.getContext('2d'); g.drawImage(cv, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
   const line = (Q, col) => { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); Q.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, (x - x0) * k, (y - y0) * k)); g.closePath(); g.stroke(); };
+  if (window.__wantMM && matXf){ const f = ([x, y]) => { const X = x * matXf.toR / matXf.s; return [matXf.mirror ? 297 - X : X, y * matXf.toR / matXf.s]; }; window.__ovlMM = { inner:P.map(f), outer:O.map(f) }; }
   g.lineJoin = 'round'; line(P, '#a3e635'); if (rim) line(O, '#fb923c'); return c.toDataURL('image/jpeg', 0.85); };
 function useTrace(tr, note){
   setTimeout(armReminders, 0);
@@ -2084,7 +2085,7 @@ async function matFind(R){
   // outer rim edge along a ray: last frame pixel, jumping gaps ≤ 2.5 mm (a clear rim can show as two bright lines)
   const pap = [0, 1, 2].map(z => { const ch = [[], [], []]; for (let i = 0; i < N; i += 13) if (Z[i] === z && !M[i]) for (let c = 0; c < 3; c++) ch[c].push(D[i * 4 + c]); return ch.map(med); });
   const shadow = i => { const z = Z[i]; if (z === 1) return false; const p0 = pap[z], r = D[i * 4], g2 = D[i * 4 + 1], b = D[i * 4 + 2], sp = p0[0] + p0[1] + p0[2] || 1, sv = r + g2 + b || 1, ratio = sv / sp;
-    return ratio > 0.5 && ratio < 0.95 && Math.abs(r / sv - p0[0] / sp) + Math.abs(g2 / sv - p0[1] / sp) + Math.abs(b / sv - p0[2] / sp) < 0.035; };
+    return ratio > 0.68 && ratio < 0.95 && Math.abs(r / sv - p0[0] / sp) + Math.abs(g2 / sv - p0[1] / sp) + Math.abs(b / sv - p0[2] / sp) < 0.035; };
   const hitR = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return false; const i = y * W + x; return M[i] && !shadow(i); };
   const rimWalk = (x, y, ux, uy) => { let last = 0, gap = 0; for (let e = 0; e < 10 * q; e += 0.5){ if (hitR(x + ux * e, y + uy * e)){ last = e; gap = 0; } else if ((gap += 0.5) > 2.5 * q) break; } return last / q; };
   const ring = (cx, cy) => { const n = 120, r = new Array(n).fill(NaN); let hits = 0;
@@ -2152,10 +2153,10 @@ async function matFind(R){
   //    Instead: the smoothest closed path just outside the lens where "frame → paper" is strongest (DP), then widths.
   let S2 = null; const sam2 = (x, y) => { if (!S2){ S2 = new Float32Array(N); for (let yy = 1; yy < H - 1; yy++) for (let xx = 1; xx < W - 1; xx++){ let t2 = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const jj = (yy + dy) * W + xx + dx; t2 += Z[jj] === 1 ? Math.min(Math.max(0, L[jj] - Pmax[jj]) + 0.5 * Math.max(0, Pmin[jj] - L[jj]), 80) : Math.min(Df[jj], 80); } S2[yy * W + xx] = t2 / 9; } }   /* on black: darker than the paper (the frame's shadow) counts only half */
     if (x < 0 || y < 0 || x >= W - 1 || y >= H - 1) return 0; const x0 = x | 0, y0 = y | 0, u = x - x0, v = y - y0, i0 = y0 * W + x0; return S2[i0] * (1 - u) * (1 - v) + S2[i0 + 1] * u * (1 - v) + S2[i0 + W] * (1 - u) * v + S2[i0 + W + 1] * u * v; };   // rim highlights count here (no glare removal)
-  const rimDP = (Pm, cx, cy) => { const n = Pm.length, J = Math.round(9 * q), j0 = Math.round(0.8 * q), d = 0.75 * q, E = [], U = [];
-    for (let i = 0; i < n; i++){ const [x, y] = Pm[i], dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, e = new Float32Array(J);
+  const rimDP = (Pm, cx, cy, dir = 1) => { const n = Pm.length, J = Math.round((dir > 0 ? 9 : 12) * q), j0 = dir > 0 ? Math.round(0.8 * q) : 0, d = 0.75 * q, E = [], U = [];
+    for (let i = 0; i < n; i++){ const [x, y] = Pm[i], dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1, ux = dir * dx / l, uy = dir * dy / l, e = new Float32Array(J);
       for (let j = j0; j < J; j++){ const ex = x + ux * j, ey = y + uy * j; let a1 = 0, a2 = 0; for (let t = 1; t <= 6; t++){ a1 += sam2(ex - ux * t, ey - uy * t); a2 += sam2(ex + ux * (t + 1), ey + uy * (t + 1)) + sam2(ex + ux * (t + 6), ey + uy * (t + 6)); }
-        e[j] = Math.max(0, Math.min(a1 / 6, 25) - 3 * a2 / 12) - 0.12 * j / q; }   /* frame on the inside (1.5 mm), clean paper on the outside (3 mm) — so the bright inner bevel doesn't win */
+        e[j] = dir > 0 ? Math.max(0, Math.min(a1 / 6, 25) - 3 * a2 / 12) - 0.12 * j / q : Math.max(0, a1 / 6 - 2 * a2 / 12) - 0.12 * j / q; }   /* frame on the inside (1.5 mm), clean paper on the outside (3 mm) — so the bright inner bevel doesn't win */
       E.push(e); U.push([ux, uy]); }
     const m = Math.max(1, Math.round(1.2 * q * 360 / n / 2)); let prev = E[0].slice(); const back = [];
     for (let a = 1; a < 2 * n; a++){ const e = E[a % n], cur = new Float32Array(J).fill(-1e9), bk = new Int16Array(J);
@@ -2163,7 +2164,7 @@ async function matFind(R){
       back.push(bk); prev = cur; }
     let j = j0; for (let k2 = j0; k2 < J; k2++) if (prev[k2] > prev[j]) j = k2;
     const path = new Array(2 * n); path[2 * n - 1] = j; for (let a = 2 * n - 1; a > 0; a--){ j = back[a - 1][j]; path[a - 1] = j; }
-    const out = new Array(n); for (let i = 0; i < n; i++) out[i] = path[n + i] / q;
+    const out = new Array(n); for (let i = 0; i < n; i++) out[i] = dir > 0 ? Math.max(0.3, path[n + i] / q - 0.4) : path[n + i] / q;   // −0.4 mm: the edge's soft halo (measured on rendered frames with exact edges)
     if (self.__mfDbg){ let ib = 0; U.forEach((u, i) => { if (u[1] > U[ib][1]) ib = i; }); self.__rimDbg = { n, ib, j:path[n + ib], e:Array.from(E[ib]).map(v => Math.round(v)), raw:Pm[ib].map(Math.round), c:[cx|0, cy|0], s1:Array.from({ length:40 }, (_, t) => Math.round(sam2(Pm[ib][0] + U[ib][0] * t, Pm[ib][1] + U[ib][1] * t))) }; }
     return out; };
   const rimFor = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= P.length; cy /= P.length;
@@ -2173,8 +2174,27 @@ async function matFind(R){
     // measured along the ray from the centre; the 3D builds the rim along the outline's normal → convert (corners/oblique sides were too thick)
     return smoothRim(rad.map((r, i) => { const [x, y] = P[i], a = P[(i - 3 + n) % n], b = P[(i + 3) % n], tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1, dx = x - cx, dy = y - cy, dl = Math.hypot(dx, dy) || 1;
       const cs = Math.abs((dx / dl) * (ty / tl) - (dy / dl) * (tx / tl)); return r * Math.max(0.45, cs); })); };
-  if (!lenses.length) return { lenses:[], gapMM:0, rimFor };
-  return { lenses:use, gapMM:pair ? pair.gap : 0, rimFor };
+  // did the tracer take the frame's OUTER edge for the lens? (frame just inside the line, clean paper just outside)
+  const isOuter = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= P.length; cy /= P.length; let out = 0, n = 0;
+    for (let i = 0; i < P.length; i += 3){ const x = P[i][0] / k, y = P[i][1] / k, dx = P[i][0] - cx, dy = P[i][1] - cy, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+      let a = 0, b = 0; for (let t = 3; t <= 10; t++){ a += sam2(x - ux * t, y - uy * t); b += sam2(x + ux * t, y + uy * t); } a /= 8; b /= 8; n++; if (a > b + 6 && b < 8) out++; }
+    window.__isOuter = out / n; return out / n > 0.2; };
+  // …then walk inward from that line to where the frame ends and the lens begins (same smooth-path search, reversed)
+  const innerFrom = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= P.length; cy /= P.length;
+    const Pm = P.map(([x, y]) => [x / k, y / k]), d = rimDP(Pm, cx / k, cy / k, -1);
+    return P.map(([x, y], i) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1; return [x - dx / l * d[i] * q * k, y - dy / l * d[i] * q * k]; }); };
+  // DBL straight from the mat: from this lens's nasal edge, across [own rim][gap][other rim] to where the other lens starts
+  const dblFrom = P => { const Pm = P.map(([x, y]) => [x / k, y / k]); let cx = 0; Pm.forEach(p => cx += p[0]); cx /= Pm.length;
+    const sgn = 148.5 * q > cx ? 1 : -1; let nx = Pm[0]; Pm.forEach(p => { if (sgn * p[0] > sgn * nx[0]) nx = p; });
+    const y0 = Math.round(nx[1]), runs = []; let inF = false, clean = 0, st = 0;
+    for (let t = 0; t < 40 * q; t++){ const x = Math.round(nx[0] + sgn * t); if (x < 0 || x >= W) break; let f = 0;
+      for (let dy = -q; dy <= q; dy++){ const yy = y0 + dy; if (yy >= 0 && yy < H && M[yy * W + x] && !shadow(yy * W + x)) f++; } const fr = f > q;
+      if (fr){ if (!inF){ inF = true; st = t; } clean = 0; } else if (inF && ++clean >= 1.5 * q){ runs.push([st, t - clean]); inF = false; if (runs.length === 2) break; } }
+    if (inF) return null; if (!runs.length) return null; const end = runs[Math.min(1, runs.length - 1)][1] + 1;
+    const d = end / q - 1.5; window.__dblMat = [runs.map(r => r.map(v => +(v / q).toFixed(1))), d]; return d > 9 && d < 28 ? d : null; };
+  const zoneAt = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); return Z[Math.round(cy / P.length / k) * W + Math.round(cx / P.length / k)]; };
+  if (!lenses.length) return { lenses:[], gapMM:0, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
+  return { lenses:use, gapMM:pair ? pair.gap : 0, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
 }
 function snapEdge(src, P, opt = {}){
   const N = 360, band = opt.band || 0.05;
@@ -2533,7 +2553,7 @@ async function aiTapMode(){
 
 /* apply one lens outline P (photo px, y down) as the frame shape: rim data from the tracer around it, preview,
    and — when the photo was straightened with the card (sMM px/mm) — A / B (and DBL) in mm */
-let matRim = null, matRimFor = null;   // matRimFor: { fn(pts in mat px) → rim mm, toR } while a mat photo is open
+let matRim = null, matRimFor = null, matXf = null;   // matXf: photo px → mat mm (tests)   // matRimFor: { fn(pts in mat px) → rim mm, toR } while a mat photo is open
    // rim widths (mm, per degree) found on the mat — used once by the next applyLensOutline
 function applyLensOutline(img, cv, P, sMM, dblMM, msgNoMM){
   const W = img.cv.width, H = img.cv.height, sx = W / cv.width, sy = H / cv.height;
@@ -2649,7 +2669,7 @@ function confirmCard(cv0, C0){
 }
 let cardMod = null;
 async function cardMeasure(file, pre){
-  matRimFor = null;
+  matRimFor = null; matXf = null;
   if (file) lastShot = file;
   setShTabPhoto();
   const note = $('shNote'), say = t => { if ($('shNote')) $('shNote').textContent = t; }, tick = () => new Promise(r => setTimeout(r, 30));
@@ -2692,7 +2712,7 @@ async function cardMeasure(file, pre){
   // 📄 mat: we know how the printed paper looks → frame = whatever differs from it (used for clear frames + the outer rim)
   let mf = null;
   if (R.mat){ try{ mf = await matFind(R); }catch(e){ console.error(e); window.__mfErr = String(e && e.stack || e); }
-    matRimFor = mf && mf.rimFor ? { fn:mf.rimFor, toR:R.canvas.width / W2 } : null;
+    matRimFor = mf && mf.rimFor ? { fn:mf.rimFor, toR:R.canvas.width / W2 } : null; matXf = { s:R.s, mirror:!!R.mirror, toR:R.canvas.width / W2 };
     window.__mf = mf ? { n:mf.lenses.length, gap:mf.gapMM, L:mf.lenses.map(l => [l.w, l.h, l.cx|0, l.cy|0]) } : 'null'; }
   let found = []; try{ found = findFrames(hidden).filter(f => !onCard(f)); if (!found.length) found = findFrames(img).filter(f => !onCard(f)); }catch(e){ console.error(e); }
   let frames = []; try{ frames = found.map(f => ({ ...f, pts:f.mirror ? mirrorPts(f.tr.pts) : f.tr.pts, rim:f.mirror ? mirrorArr(f.tr.rim) : f.tr.rim })); }catch(e){ console.error(e); }
@@ -2751,6 +2771,16 @@ async function cardMeasure(file, pre){
   say('🧠 بحدد الحافة بدقة…'); await tick();
   if (!await aiRefine(img, f, null)) try{ snapTrace(img, f, 0.06); }catch(e){ console.error(e); }
   try{ f.tr = { ...f.tr, pts:fillDents(f.tr.pts, 4 * sPx) }; }catch(e){ console.error(e); }   // nose pads seen through the lens
+  // 📄 an opaque/tinted frame on black: the tracer may grab the frame's OUTER edge → step in to the real lens edge
+  window.__innerFixed = 0;
+  try{ if (R.mat && mf && mf.isOuter){ const k = R.canvas.width / W2, P0 = f.tr.pts.map(([x, y]) => [(f.last.cx + x) * k, (f.last.cy - y) * k]);
+    const oFrac = mf.isOuter(P0) ? 1 : 0;   // also run when the line partly sits outside the rim (endpiece bulge)
+    if (oFrac || (!window.__noInner && mf.zoneAt(P0) === 1)){   // on black the tracer often sits in the rim
+      const wOf = Q => { const xs = Q.map(p => p[0]); return Math.max(...xs) - Math.min(...xs); }, w0 = wOf(f.tr.pts);
+      const Pn = mf.innerFrom(P0); f.tr = { ...f.tr, pts:Pn.map(([x, y]) => [x / k - f.last.cx, f.last.cy - y / k]) }; window.__innerFixed = 1;
+      const w1 = wOf(f.tr.pts); window.__dblDbg = [f.bridge && f.bridge.dbl, w0, w1, oFrac]; if (f.bridge && f.bridge.dbl && w1 > 0) f.bridge = { ...f.bridge, dbl:(f.bridge.dbl * w0 + (w0 - w1)) / w1 }; } } }catch(e){ console.error(e); }   // both lenses shrink → the bridge gap grows by the same
+  try{ if (R.mat && mf && mf.dblFrom && f.bridge){ const k = R.canvas.width / W2, P0 = f.tr.pts.map(([x, y]) => [(f.last.cx + x) * k, (f.last.cy - y) * k]), d = mf.dblFrom(P0);
+    if (d){ const xs = f.tr.pts.map(p => p[0]), w = Math.max(...xs) - Math.min(...xs); f.bridge = { ...f.bridge, dbl:(d + CARD_BEVEL) * sPx / w }; } } }catch(e){ console.error(e); }   // 📄 DBL measured on the mat itself
   try{ const L0 = f.last, k = R.canvas.width / W2, xs0 = f.tr.pts.map(p => p[0]);
     const P0 = f.tr.pts.map(([x, y]) => [(L0.cx + x) * k, (L0.cy - y) * k]), lw = (Math.max(...xs0) - Math.min(...xs0)) * k;
     const rm = mf && mf.rimFor ? mf.rimFor(P0).map(v => v * R.s / lw) : measureRim(R.canvas, P0, sPx * k, lw);
@@ -3866,7 +3896,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 99;
+const APP_V = 100;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
