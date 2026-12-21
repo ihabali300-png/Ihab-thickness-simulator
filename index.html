@@ -2739,7 +2739,7 @@ async function cardMeasure(file, pre){
         if (ok2){ window.__cardRes = { A:state.A, B:state.B, D:res.lenses.length > 1 ? state.DBL : null, via:'rimless' };
           if (res.lenses.length < 2) say(`📏 تم ✓ مقاس دقيق: A ${state.A} • B ${state.B} مم — لقيت عدسة واحدة، فالبردج متقاسش`); }
         return ok2;
-      }catch(e){ console.error(e); window.__rimlessErr = String(e && e.stack || e); return false; }
+      }catch(e){ console.error(e); window.__rimlessErr = String(e && e.message || e); say('⚠️ موديل الرملس: ' + window.__rimlessErr.slice(0, 80)); await new Promise(r => setTimeout(r, 1500)); return false; }
     })();
     if (ok) return;
     say('⚠️ موديل الرملس ملقاش العدسات — بجرّب الطريقة العادية…'); await tick();
@@ -2936,7 +2936,25 @@ async function traceFrame(file){
     const lim = sample ? (typeof sample.limits === 'function' ? await sample.limits() : { images:true }) : null;
     const img = await loadImageData(file);
     loadImageData(file, 2600).then(h => { trHi = h.cv; }).catch(() => {});
-    lastPhoto = { img, c:[0.5, 0.5] }; aiLoad(null);   // touch-to-select available at once; AI warms up in the background   // sharp copy for the manual editor (zoom without blur)
+    lastPhoto = { img, c:[0.5, 0.5] };
+    // 🔍 rimless without the mat: the fine-edge model finds the lenses on any plain photo (shape only — A/B from the arm)
+    if (state.frame === 'rimless') try{
+      const rm = await import('./ai/rimless.js'), cvs = img.cv, roi0 = { x0:0, y0:0, x1:cvs.width, y1:cvs.height };
+      if (!rm.rimlessReady()) note.textContent = '⬇️ بنزّل موديل الرملس (145 ميجا) — مرة واحدة بس…';
+      await rm.loadRimless(p => { note.textContent = `⬇️ بنزّل موديل الرملس مرة واحدة… ${Math.round(p * 100)}%`; });
+      note.textContent = '🔍 بحدد عدسات الرملس…'; await new Promise(r => setTimeout(r, 30));
+      const seg = await rm.segment(cvs, roi0), mb = rm.maskBox(seg.mask, seg.S, roi0);
+      if (mb){ const sEst = (mb.x1 - mb.x0) / 135, m2 = 12 * sEst;   // no ruler here: guess the scale from the glasses' width (~135 mm)
+        const r2 = { x0:Math.max(0, mb.x0 - m2), y0:Math.max(0, mb.y0 - m2), x1:Math.min(cvs.width, mb.x1 + m2), y1:Math.min(cvs.height, mb.y1 + m2) };
+        note.textContent = '🔍 بقرّب على الفريم وبدقق الحواف…'; await new Promise(r => setTimeout(r, 30));
+        const seg2 = await rm.segment(cvs, r2); let res = rm.lensesFromMask(seg2.mask, seg2.S, r2, sEst) || rm.lensesFromMask(seg.mask, seg.S, roi0, sEst);
+        if (res){ const pick = res.lenses.slice().sort((a, b) => b.cx - a.cx)[0];
+          lastPhoto = { img, c:[pick.cx / cvs.width, pick.cy / cvs.height] };
+          let Pr = pick.pts; try{ Pr = fillDents(Pr, 5 * sEst, 360); }catch(e){}   // a nose pad or the bridge block leaves a dent at the nasal edge
+          applyLensOutline(img, cvs, Pr, null, null, 'تم ✓ 🔍 الذكاء حدد عدسة الرملس — ظبّط A و B بمقاس الذراع (أو صوّرها على ورقة القياس للمقاس الدقيق)'); return; } }   // no ruler → shape only (returns false by design)
+      note.textContent = '⚠️ موديل الرملس ملقاش العدسات — بجرّب الطريقة العادية…';
+    }catch(e){ console.error(e); window.__rimlessErr = String(e && e.message || e); note.textContent = '⚠️ موديل الرملس: ' + window.__rimlessErr.slice(0, 80) + ' — بجرّب الطريقة العادية…'; await new Promise(r => setTimeout(r, 1200)); }
+    aiLoad(null);   // touch-to-select available at once; AI warms up in the background   // sharp copy for the manual editor (zoom without blur)
     // 1) offline: find every lens opening in the photo; one frame → apply, several → let the user pick
     note.textContent = '🔎 بدور على الفريمات في الصورة…';
     await new Promise(r => setTimeout(r, 30));
@@ -3924,7 +3942,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 101;
+const APP_V = 102;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
