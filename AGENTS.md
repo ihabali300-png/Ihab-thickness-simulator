@@ -4,6 +4,7 @@ Owner: Ihab (optician, Tabuk). He speaks Egyptian Arabic and is not a programmer
 Two agents work on this repo (Claude and Google Antigravity). Follow these rules so you don't break each other's work.
 
 ## Working together
+- **First read `docs/PROJECT-HISTORY.md`**: how the photo pipeline works, what was tried and failed, the test rules, the baseline numbers and the open problems. Continue from there; add what you learn to its sections 6 and 7.
 - Always `git pull` before you start, and push small commits as soon as a change works. Never force-push.
 - Before editing, read the latest commit messages (`git log -10`) to see what the other agent just did.
 - Don't rewrite or "clean up" code you were not asked to touch. `index.html` is large on purpose: change only the part you need.
