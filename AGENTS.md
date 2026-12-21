@@ -3,6 +3,20 @@
 Owner: Ihab (optician, Tabuk). He speaks Egyptian Arabic and is not a programmer: explain results simply, in Arabic.
 Two agents work on this repo (Claude and Google Antigravity). Follow these rules so you don't break each other's work.
 
+## The main goal (what both agents work toward)
+**One phone photo of any frame → exact lens size and a true-to-life 3D lens the customer understands in seconds.**
+
+The standard is Ihab's "gold standard": precision first, the way a good optician measures and fits by hand.
+
+What "done" looks like:
+1. **Accurate:** A, B and DBL within 1 mm of the real frame on real shop photos (mat or card), for every frame type: dark, clear/light, metal, half-rim and rimless.
+2. **Automatic:** in most photos the shape and sizes come out by themselves, and manual touch is rare.
+3. **Honest:** if the app is not sure, it asks for a touch. It never shows a confident wrong number.
+4. **Fast on the phone:** a result in a few seconds on Ihab's Samsung S23 Ultra inside the store, one-handed (right hand).
+5. **Convincing:** the 3D thickness view helps the customer see the difference between lens indexes and designs, so Ihab can recommend the right lens and sell it with confidence.
+
+Every change must move one of these 5 points forward without pushing another one back. Measure on all test photos before and after (see `docs/PROJECT-HISTORY.md` section 4).
+
 ## Working together
 - **First read `docs/PROJECT-HISTORY.md`**: how the photo pipeline works, what was tried and failed, the test rules, the baseline numbers and the open problems. Continue from there; add what you learn to its sections 6 and 7.
 - Always `git pull` before you start, and push small commits as soon as a change works. Never force-push.
