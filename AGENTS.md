@@ -17,6 +17,15 @@ What "done" looks like:
 
 Every change must move one of these 5 points forward without pushing another one back. Measure on all test photos before and after (see `docs/PROJECT-HISTORY.md` section 4).
 
+## Who does what
+- **Ihab** decides: he picks or approves each task, approves results before release, and supplies real test photos with sizes.
+- **Antigravity** (on Ihab's laptop) is the hands-on builder: runs the app in Chrome on the real test photos, measures, implements the approved change, releases it.
+- **Claude** is the planner and reviewer: picks the next task from `docs/PROJECT-HISTORY.md` section 7, writes the task brief, reviews every pushed commit and re-tests, and takes heavy jobs (AI model export, Blender data, deep debugging).
+- One task at a time. Two agents never edit the same file at the same time.
+
+The loop for every task:
+1. Claude writes the brief → 2. Antigravity measures the current state and proposes ONE fix → 3. Claude reviews the proposal → 4. Ihab approves → 5. Antigravity implements and re-measures all photos → 6. release (bump.sh, push) → 7. Claude reviews the commit → 8. whoever finished updates `docs/PROJECT-HISTORY.md` (numbers, lessons, open problems).
+
 ## Working together
 - **First read `docs/PROJECT-HISTORY.md`**: how the photo pipeline works, what was tried and failed, the test rules, the baseline numbers and the open problems. Continue from there; add what you learn to its sections 6 and 7.
 - Always `git pull` before you start, and push small commits as soon as a change works. Never force-push.
