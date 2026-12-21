@@ -2817,15 +2817,37 @@ async function cardMeasure(file, pre){
       const st = am.autoLenses.stat || {};
       cardMeasure.why = why ? `خطأ: ${why}` : `فحصت ${st.pts || 0} نقطة، ${st.masks || 0} شكل، ${st.sized || 0} بحجم عدسة، موديل ${st.model || '?'}${st.timeout ? '، الوقت خلص' : ''}`;
       // on the mat a wrong AI guess is worse than asking: two lenses of the same size, lens-sized, or the user taps
-      if (r && R.mat){ const ws = r.lenses.map(l => { const xs = l.pts.map(p => p[0]); return (Math.max(...xs) - Math.min(...xs)) / sPx; });
-        window.__aiWs = ws; if (r.lenses.length !== 2 || ws.some(w => w < 36 || w > 60) || Math.abs(ws[0] - ws[1]) > 4.5){ r = null; cardMeasure.why = 'الفريم مش واضح كفاية على الورقة (غالبًا شفاف)'; } }
+      if (r && R.mat){
+        // 📄 clear/tinted frames on the dark zone: SAM often grabs the outer rim → pull inward to the real inner lens edge before checking size/DBL
+        if (mf && mf.isOuter && mf.innerFrom && r.lenses.length){
+          const k2 = R.canvas.width / W2; let fixedAny = false;
+          r.lenses.forEach(l => {
+            const P0 = l.pts.map(([x, y]) => [x * k2, y * k2]);
+            if (mf.isOuter(P0)){
+              const Pn = mf.innerFrom(P0);
+              l.pts = Pn.map(([x, y]) => [x / k2, y / k2]);
+              l.inFix = true; fixedAny = true;
+            }
+          });
+          if (fixedAny){
+            window.__innerFixed = 1;
+            if (r.lenses.length === 2){
+              const [L0, R0] = r.lenses.slice().sort((a, b) => a.cx - b.cx);
+              r.gap = Math.min(...R0.pts.map(p => p[0])) - Math.max(...L0.pts.map(p => p[0]));
+            }
+          }
+        }
+        const ws = r.lenses.map(l => { const xs = l.pts.map(p => p[0]); return (Math.max(...xs) - Math.min(...xs)) / sPx; });
+        window.__aiWs = ws; if (r.lenses.length !== 2 || ws.some(w => w < 36 || w > 60) || Math.abs(ws[0] - ws[1]) > 2.0){ r = null; cardMeasure.why = 'الفريم مش واضح كفاية على الورقة (غالبًا شفاف)'; }
+      }
       if (r && r.lenses.length){
         // the lens on the right of the (front-view) photo, snapped to the edge on the sharp copy
         const pick = r.lenses.slice().sort((a, b) => b.cx - a.cx)[0];
-        let P = pick.pts; try{ const k2 = R.canvas.width / W2; P = snapEdge(R.canvas, P.map(([x, y]) => [x * k2, y * k2]), { band:0.04 }).map(([x, y]) => [x / k2, y / k2]); }catch(e){}
+        let P = pick.pts;
+        if (!pick.inFix) try{ const k2 = R.canvas.width / W2; P = snapEdge(R.canvas, P.map(([x, y]) => [x * k2, y * k2]), { band:0.04 }).map(([x, y]) => [x / k2, y / k2]); }catch(e){}
         lastPhoto = { img, c:[pick.cx / W2, pick.cy / H2], s:sPx };
         // the AI's mask already reaches into the rim groove → pull it in 0.5 mm so the bevel isn't counted twice
-        { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= P.length; cy /= P.length; const d = 0.5 * sPx;
+        if (!pick.inFix){ let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= P.length; cy /= P.length; const d = 0.5 * sPx;
           P = P.map(([x, y]) => { const l = Math.hypot(x - cx, y - cy) || 1; return [x - (x - cx) / l * d, y - (y - cy) / l * d]; }); }
         const ok = applyLensOutline(img, sc, P, sPx, r.lenses.length > 1 ? r.gap / sPx : null, '');
         if (ok){ window.__cardRes = { A:state.A, B:state.B, D:r.lenses.length > 1 ? state.DBL : null, via:'ai' }; if (r.lenses.length < 2) say(`📏 تم ✓ مقاس دقيق: A ${state.A} • B ${state.B} مم — 🧠 لقيت عدسة واحدة، فالبردج متقاسش`); return true; }
@@ -3991,7 +4013,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 103;
+const APP_V = 104;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
