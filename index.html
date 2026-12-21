@@ -1287,21 +1287,19 @@ function renderShapes(){
   if (shTab === null) shTab = 'photo';   // the lens-shape section opens on "📷 من صورة" by default
   let row = '';
   if (shTab === 'photo'){
+    const chip = 'font-size:13px;padding:7px 11px';
     row = `<div class="sh-row sh-photo">
       ${customPreview ? `<img class="sh-prev" src="${customPreview}" alt="">` : ''}
-      <button class="sh-edit" id="aiModelBtn" style="font-size:12px;padding:6px 12px;opacity:.9">${aiModelLabel()}</button>
-      <button class="sh-edit" id="smartCam" style="border-color:#a3e635;background:#1a2e05;color:#ecfccb;font-size:15px;padding:10px 16px;font-weight:800">📸 كاميرا ذكية — بتصوّر الورقة لوحدها</button>
-      ${lastShot ? `<button class="sh-edit" id="saveShot" style="font-size:12px;padding:6px 12px">💾 احفظ آخر صورة في الاستديو (عشان ترفعها على Drive)</button>` : ''}
-      <button class="sh-edit" id="cardMeasure" style="border-color:#38bdf8;background:#082f49;color:#e0f2fe;font-size:14px;padding:9px 14px">📏 قياس دقيق — ورقة القياس أو كارت</button>
-      ${lastPhoto ? `<button class="sh-edit" id="aiTap" style="border-color:#a3e635;background:#1a2e05">👆 المس داخل العدسة فقط</button>` : ''}
-      ${lastTrace && customPts ? `<button class="sh-edit" id="editTrace">✏️ تعديل الشكل يدوي على الصورة</button>` : ''}
-      ${lastPhoto && customPts ? `<button class="sh-edit" id="reTrace">🔄 إعادة القراءة</button>` : ''}
-      ${customPts ? `<button class="sh ${state.shape === 'custom' ? 'on' : ''}" data-sh="custom" title="من صورة الفريم">${shapeIcon('custom')}</button>` : ''}
-      <div class="sh-btns">
-        <label class="sh-up">📷 كاميرا<input type="file" id="frameCam" accept="image/*" capture="environment"></label>
-        <label class="sh-up alt">🖼️ من الاستديو<input type="file" id="framePhoto" accept="image/*"></label>
-      </div>
-      <div class="sh-note" id="shNote">صوّر الفريم على خلفية سادة: فاتحة، ولو الفريم شفاف غامقة</div></div>`;
+      <button class="sh-edit" id="smartCam" style="border-color:#a3e635;background:#1a2e05;color:#ecfccb;font-size:16px;padding:12px 18px;font-weight:800;width:100%">📸 كاميرا ذكية</button>
+      <label class="sh-up alt" style="width:100%;text-align:center">🖼️ صورة من الاستديو<input type="file" id="framePhoto" accept="image/*"></label>
+      ${lastPhoto || customPts ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%">
+        ${lastPhoto ? `<button class="sh-edit" id="aiTap" style="${chip}">👆 لمس</button>` : ''}
+        ${lastTrace && customPts ? `<button class="sh-edit" id="editTrace" style="${chip}">✏️ تعديل</button>` : ''}
+        ${lastPhoto && customPts ? `<button class="sh-edit" id="reTrace" style="${chip}">🔄 إعادة</button>` : ''}
+        ${lastShot ? `<button class="sh-edit" id="saveShot" style="${chip}" title="احفظ آخر صورة في الاستديو">💾</button>` : ''}
+        ${customPts ? `<button class="sh ${state.shape === 'custom' ? 'on' : ''}" data-sh="custom" title="من صورة الفريم">${shapeIcon('custom')}</button>` : ''}
+      </div>` : ''}
+      <div class="sh-note" id="shNote">${state.frame === 'rimless' ? 'رملس: حط الفريم على ورقة القياس وصوّر — الذكاء بيحدد العدسات' : 'حط الفريم على ورقة القياس وصوّر — المقاسات بتطلع لوحدها'}</div></div>`;
   } else if (shTab){
     row = `<div class="sh-row">${SHAPES[shTab].map(([id, n]) => `<button class="sh ${id === state.shape ? 'on' : ''}" data-sh="${id}" title="${n}">${shapeIcon(id)}</button>`).join('')}</div>`;
   }
@@ -1315,7 +1313,7 @@ function renderShapes(){
   const sc = $('smartCam'); if (sc) sc.addEventListener('click', smartCam);
   const ss = $('saveShot'); if (ss) ss.addEventListener('click', () => saveShot());
   const amb = $('aiModelBtn'); if (amb) amb.addEventListener('click', aiModelCycle);
-  ['framePhoto', 'frameCam'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', e => traceFrame(e.target.files[0])); });
+  ['framePhoto'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', e => traceFrame(e.target.files[0])); });
   $('shName').textContent = SHAPE_NAME[state.shape] || '';
 }
 
@@ -2716,7 +2714,37 @@ async function cardMeasure(file, pre){
     window.__mf = mf ? { n:mf.lenses.length, gap:mf.gapMM, L:mf.lenses.map(l => [l.w, l.h, l.cx|0, l.cy|0]) } : 'null'; }
   let found = []; try{ found = findFrames(hidden).filter(f => !onCard(f)); if (!found.length) found = findFrames(img).filter(f => !onCard(f)); }catch(e){ console.error(e); }
   let frames = []; try{ frames = found.map(f => ({ ...f, pts:f.mirror ? mirrorPts(f.tr.pts) : f.tr.pts, rim:f.mirror ? mirrorArr(f.tr.rim) : f.tr.rim })); }catch(e){ console.error(e); }
-  lastPhoto = { img, c:[0.5, 0.5], s:sPx }; aiLoad(null);
+  lastPhoto = { img, c:[0.5, 0.5], s:sPx };
+  // 🔍 rimless: a fine-edge segmentation model (BiRefNet) finds the bare lenses — the classic tracer can't
+  if (state.frame === 'rimless'){
+    const ok = await (async () => {
+      let rm; try{ rm = await import('./ai/rimless.js'); }catch(e){ console.error(e); return false; }
+      const Rc = R.canvas, sR = R.s, mm = (a, b, c, d) => ({ x0:Math.max(0, a * sR), y0:Math.max(0, b * sR), x1:Math.min(Rc.width, c * sR), y1:Math.min(Rc.height, d * sR) });
+      let roi = R.mat ? (R.ver === 3 ? mm(27, 6, 270, 204) : mm(38, 36, 259, 176)) : { x0:0, y0:0, x1:Rc.width, y1:Rc.height };
+      try{
+        if (!rm.rimlessReady()) say('⬇️ بنزّل موديل الرملس (145 ميجا) — مرة واحدة بس…');
+        await rm.loadRimless(p => say(`⬇️ بنزّل موديل الرملس مرة واحدة… ${Math.round(p * 100)}%`));
+        say('🔍 بحدد عدسات الرملس…'); await tick();
+        let seg = await rm.segment(Rc, roi), res = rm.lensesFromMask(seg.mask, seg.S, roi, sR);
+        // 2nd look, zoomed on the frame: the model sees the edges much better when the glasses fill the picture
+        const mb = res && res.lenses.length ? null : rm.maskBox(seg.mask, seg.S, roi);
+        if ((res && res.lenses.length) || mb){ const m2 = 14 * sR, xs = res && res.lenses.length ? res.lenses.flatMap(l => [l.x0, l.x1]) : [mb.x0, mb.x1], ys = res && res.lenses.length ? res.lenses.flatMap(l => l.pts.map(p => p[1])) : [mb.y0, mb.y1];
+          const r2 = { x0:Math.max(roi.x0, Math.min(...xs) - m2), x1:Math.min(roi.x1, Math.max(...xs) + m2), y0:Math.max(roi.y0, Math.min(...ys) - m2), y1:Math.min(roi.y1, Math.max(...ys) + m2) };
+          if ((r2.x1 - r2.x0) * (r2.y1 - r2.y0) < 0.6 * (roi.x1 - roi.x0) * (roi.y1 - roi.y0)){ say('🔍 بقرّب على الفريم وبدقق الحواف…'); await tick();
+            const seg2 = await rm.segment(Rc, r2), res2 = rm.lensesFromMask(seg2.mask, seg2.S, r2, sR); if (res2 && (!res || res2.lenses.length >= res.lenses.length)) res = res2; } }
+        if (!res) return false;
+        const pick = res.lenses.slice().sort((a, b) => b.cx - a.cx)[0], k2 = W2 / Rc.width;
+        lastPhoto = { img, c:[pick.cx * k2 / W2, pick.cy * k2 / H2], s:sPx };
+        const ok2 = applyLensOutline(img, sc, pick.pts.map(([x, y]) => [x * k2, y * k2]), sPx, res.lenses.length > 1 ? res.gap : null, '');
+        if (ok2){ window.__cardRes = { A:state.A, B:state.B, D:res.lenses.length > 1 ? state.DBL : null, via:'rimless' };
+          if (res.lenses.length < 2) say(`📏 تم ✓ مقاس دقيق: A ${state.A} • B ${state.B} مم — لقيت عدسة واحدة، فالبردج متقاسش`); }
+        return ok2;
+      }catch(e){ console.error(e); window.__rimlessErr = String(e && e.stack || e); return false; }
+    })();
+    if (ok) return;
+    say('⚠️ موديل الرملس ملقاش العدسات — بجرّب الطريقة العادية…'); await tick();
+  }
+  aiLoad(null);
   // trust the mat finder only when both lenses look like a real pair (clear frames can fool it → the user taps instead)
   const mfOK = mf && mf.lenses.length === 2 && mf.lenses.every(l => l.w > 37 && l.w < 62 && l.h > 22 && l.h < 55 && (!l.g || l.g.strong > 0.85)) && Math.abs(mf.lenses[0].w - mf.lenses[1].w) < 3 && Math.abs(mf.lenses[0].h - mf.lenses[1].h) < 3;
   const tryMF = () => {
@@ -3896,7 +3924,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 100;
+const APP_V = 101;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
