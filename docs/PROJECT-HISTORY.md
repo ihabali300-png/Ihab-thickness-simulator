@@ -49,10 +49,13 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - Test hooks in index.html (keep them): `window.__ovl`, `__ovlMM`, `__wantMM`, `matXf`, `__mf`,
   `__isOuter`, `__dblMat`, `__mfDbg`, `__cardRes` (result + `via`), `__rimlessDbg`.
 
-## 5. Baseline on real photos (Dec 2026, 24 photos with sizes, before v104)
-- Auto success 19/24. Mean error A 1.28, B 0.93, DBL 1.80 mm.
-- Dark frames: 7/7 detected, 6/7 within 0.7 mm. Clear/light frames: most failures.
-- Mat v2 worse than v3 on clear frames.
+## 5. Benchmarks on real photos (Dec 2026, 24 photos with sizes)
+- **Baseline (before v104):** Auto success 19/24 (`toTap`: 5). Mean error: **A 1.28** (12/19 ≤ 1 mm), **B 0.93** (14/19 ≤ 1 mm), **DBL 1.80 mm** (10/17 ≤ 1 mm).
+  - Dark frames: 7/7 detected, 6/7 within 0.7 mm. Clear/light frames: most failures (all 5 `toTap`). Mat v2 worse than v3 on clear frames.
+- **v104 (`d9f88cd` — `tryAI`: `mf.isOuter` → `mf.innerFrom` + 2.0 mm pair width symmetry):**
+  - Auto success **20/24** (`toTap`: 5 → **4**). Mean error: **A 0.99 mm** (14/20 ≤ 1 mm), **B 0.61 mm** (16/20 ≤ 1 mm), **DBL 0.92 mm** (14/18 ≤ 1 mm).
+  - **0 regressions** on any photo/metric ≤ 1 mm; `tracer` path untouched.
+  - Biggest wins: `223114` (`+4.0/+2.0/−4.5` → `−0.5/+0.5/0.0`), `124513` (`+1.0/+3.5/+7.0` → `+0.5/+1.5/−1.0`), `124857` (`+1.0/+4.5/−3.5` → `0.0/+1.5/0.0`), `223303` (DBL `−2.5` → `−0.5`), `223739` (`toTap` → `+0.5/+1.0/−2.0`); `103440` safely rejected back to `toTap`.
 
 ## 6. Lessons / things that went wrong before
 - Glare removal on the dark zone hurt the rim edge → removed (a0cc255).
@@ -60,11 +63,13 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - Hinge/bridge bulges in the outline → radial closing+opening smoothing.
 - Pad-corner rebuild by mirroring was tried and reverted; use `fillDents` instead.
 - One change at a time, measured on all photos. Big multi-part changes broke working cases before.
-- A confident wrong number must fall back to manual tap instead (e.g. 103440: A +7 mm after a fix).
+- A confident wrong number must fall back to manual tap instead (e.g. `103440`: A +7 mm when right lens hugged the hinge, `|w0 − w1| = 2.72 mm`).
+- In `tryAI`, run `mf.innerFrom` **only** when `mf.isOuter(P0)` is true (not blindly for all `zoneAt === 1`), and skip `snapEdge` + the 0.5 mm shrink on fixed lenses — running `innerFrom` on already-inner masks caused ceiling-lamp glare dents (`223303` B jumped `+1.5 → +3.0`) and lost the groove offset.
+- Tightening `tryAI` pair width symmetry from `4.5 mm` to `2.0 mm` cleanly rejected `103440` (`2.72 mm`) while keeping all accurate AI pairs (`≤ 1.83 mm`).
 
 ## 7. Open problems (next work, in priority order)
-1. Clear frames where the AI line hugs the hinge/outer rim (103440, 103518, 103355, 224532 still toTap).
-2. Dark frame 225205: A +6.7, DBL −5.5 (line grabbed the outer rim).
-3. 103604: DBL +2.8.
+1. Clear frames still `toTap` (4/24): `103440` (v2, SAM leaks into hinge → `|w0 − w1| = 2.72 mm`), `103518` & `103355` (v2, SAM finds only 1 lens before 40 s timeout), `224532` (v3, `isOuter = 0.167`, SAM finds 1 lens). Also `222920` & `223950` (v3, weak single-lens `tracer` → missing `DBL` because `f.bridge` is null, plus lamp glare dent > 4 mm).
+2. Dark frame `225205` (v3): A +6.7, B +2.1, DBL −5.5 (tracer grabbed outer rim on white zone; `isOuter = 0.117` < 0.2 threshold).
+3. Dark frame `103604` (v2): DBL +2.8 (`dblMat` = 20.75 vs 18.0; `mf.gap` was 18.1).
 4. Rimless: tune `ai/rimless.js` on real rimless photos on the mat (Ihab to provide, with sizes).
 5. Not verified: BiRefNet speed/memory on the phone (estimated 4–8 s).
