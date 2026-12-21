@@ -168,6 +168,44 @@
   #trEd .no{ background:transparent; color:var(--lime); border:1px solid var(--lime); }
   .sh-prev{ max-width:150px; border-radius:8px; border:1px solid #a3e63555; }
   .sh-note{ font-size:11px; color:#bef264; text-align:center; padding:0 6px; }
+  /* Lens shape section: high-contrast, right-thumb friendly controls */
+  #shapes .sw-tabs{ gap:6px; margin:6px 0 4px; }
+  #shapes .sw-tab{ min-height:36px; padding:6px 4px; font-size:12.5px; font-weight:700; border-radius:11px; touch-action:manipulation; }
+  #shapes .sw-tab.on{ background:#122c1a; color:#ecfccb; }
+  #shapes .sh-photo{ align-items:stretch; gap:10px; padding:10px; }
+  #shapes .sh-prev{ align-self:center; }
+  .sh-cta{
+    display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:10px 12px 10px 14px;
+    border-radius:13px; cursor:pointer; font-family:inherit; text-align:right; direction:rtl;
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+    transition:transform .12s ease, filter .12s ease, box-shadow .12s ease;
+  }
+  .sh-cta:active{ transform:scale(.985); filter:brightness(.94); }
+  .sh-cta input{ display:none; }
+  .sh-cta .ic{
+    flex:none; width:40px; height:40px; border-radius:11px; display:flex; align-items:center; justify-content:center;
+    font-size:21px; line-height:1;
+  }
+  .sh-cta .tx{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .sh-cta .tt{ font-size:16px; font-weight:800; line-height:1.2; }
+  .sh-cta .sb{ font-size:11.5px; font-weight:600; line-height:1.3; opacity:.86; }
+  .sh-cta .arw{ flex:none; font-size:20px; font-weight:700; opacity:.7; line-height:1; }
+  .sh-cta.cam{
+    background:linear-gradient(135deg, #b8f147 0%, #84cc16 100%); color:#07140a;
+    border:1.5px solid #d9f99d; box-shadow:0 4px 14px rgba(163,230,53,.28), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .sh-cta.cam .ic{ background:rgba(7,20,10,.14); }
+  .sh-cta.cam .sb{ color:#14300c; opacity:.92; }
+  .sh-cta.gal{
+    min-height:54px; background:linear-gradient(135deg, #112d1b 0%, #091a10 100%); color:#ecfccb;
+    border:1.5px solid #a3e635b8; box-shadow:0 2px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(163,230,53,.14);
+  }
+  .sh-cta.gal .ic{ background:rgba(163,230,53,.16); border:1px solid #a3e63544; }
+  .sh-cta.gal .tt{ font-size:15px; color:#d9f99d; }
+  .sh-cta.gal .sb{ color:#bef264cc; }
+  .sh-tools{ display:flex; gap:7px; flex-wrap:wrap; justify-content:flex-start; width:100%; }
+  .sh-tools .sh-edit{ min-height:38px; padding:7px 12px; font-size:13px; border-radius:10px; touch-action:manipulation; }
+  #shapes .sh-note{ font-size:12px; line-height:1.5; color:#d9f99d; padding:2px 4px 0; }
   .sw-tabs{ display:grid; grid-template-columns:repeat(auto-fit, minmax(62px, 1fr)); gap:4px; margin:4px 0 2px; }
   .sw-tab{ background:#030a05; color:#d9f99d; border:1px solid #a3e63530; border-radius:14px; padding:4px 2px; font-size:11px; cursor:pointer; white-space:nowrap; }
   .sw-tab.on{ border-color:var(--lime); color:var(--lime); box-shadow:inset 0 -2px 0 var(--lime); }
@@ -261,6 +299,9 @@
     #viewport.tall .views{ top:auto; bottom:6px; left:calc(17px + 2 * var(--tvbh, 26px)); right:5px; justify-content:space-between; }
     .sw-row{ justify-content:center; } .sw-row .lb{ width:auto; flex-basis:100%; text-align:center; }
     .sw-h{ text-align:center; } .chks{ justify-content:center; }
+    #shapes .sh-photo{ padding:10px 10px 12px; gap:11px; }
+    .sh-cta.cam{ min-height:62px; }
+    .sh-cta.gal{ min-height:56px; }
   }
 
   /* ===== curtain layout: 3 main tiles → sections; sub-sections drop down in place ===== */
@@ -1287,17 +1328,25 @@ function renderShapes(){
   if (shTab === null) shTab = 'photo';   // the lens-shape section opens on "📷 من صورة" by default
   let row = '';
   if (shTab === 'photo'){
-    const chip = 'font-size:13px;padding:7px 11px';
     row = `<div class="sh-row sh-photo">
       ${customPreview ? `<img class="sh-prev" src="${customPreview}" alt="">` : ''}
-      <button class="sh-edit" id="smartCam" style="border-color:#a3e635;background:#1a2e05;color:#ecfccb;font-size:16px;padding:12px 18px;font-weight:800;width:100%">📸 كاميرا ذكية</button>
-      <label class="sh-up alt" style="width:100%;text-align:center">🖼️ صورة من الاستديو<input type="file" id="framePhoto" accept="image/*"></label>
-      ${lastPhoto || customPts ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%">
-        ${lastPhoto ? `<button class="sh-edit" id="aiTap" style="${chip}">👆 لمس</button>` : ''}
-        ${lastTrace && customPts ? `<button class="sh-edit" id="editTrace" style="${chip}">✏️ تعديل</button>` : ''}
-        ${lastPhoto && customPts ? `<button class="sh-edit" id="reTrace" style="${chip}">🔄 إعادة</button>` : ''}
-        ${lastShot ? `<button class="sh-edit" id="saveShot" style="${chip}" title="احفظ آخر صورة في الاستديو">💾</button>` : ''}
-        ${customPts ? `<button class="sh ${state.shape === 'custom' ? 'on' : ''}" data-sh="custom" title="من صورة الفريم">${shapeIcon('custom')}</button>` : ''}
+      <button type="button" class="sh-cta cam" id="smartCam">
+        <span class="ic">📸</span>
+        <span class="tx"><span class="tt">كاميرا ذكية</span><span class="sb">تصوير تلقائي على ورقة القياس</span></span>
+        <span class="arw" dir="ltr" aria-hidden="true">‹</span>
+      </button>
+      <label class="sh-cta gal">
+        <span class="ic">🖼️</span>
+        <span class="tx"><span class="tt">صورة من الاستديو</span><span class="sb">اختار صورة محفوظة على الموبايل</span></span>
+        <span class="arw" dir="ltr" aria-hidden="true">‹</span>
+        <input type="file" id="framePhoto" accept="image/*">
+      </label>
+      ${lastPhoto || customPts ? `<div class="sh-tools">
+        ${lastPhoto ? `<button type="button" class="sh-edit" id="aiTap">👆 لمس</button>` : ''}
+        ${lastTrace && customPts ? `<button type="button" class="sh-edit" id="editTrace">✏️ تعديل</button>` : ''}
+        ${lastPhoto && customPts ? `<button type="button" class="sh-edit" id="reTrace">🔄 إعادة</button>` : ''}
+        ${lastShot ? `<button type="button" class="sh-edit" id="saveShot" title="احفظ آخر صورة في الاستديو">💾</button>` : ''}
+        ${customPts ? `<button type="button" class="sh ${state.shape === 'custom' ? 'on' : ''}" data-sh="custom" title="من صورة الفريم">${shapeIcon('custom')}</button>` : ''}
       </div>` : ''}
       <div class="sh-note" id="shNote">${state.frame === 'rimless' ? 'رملس: حط الفريم على ورقة القياس وصوّر — الذكاء بيحدد العدسات' : 'حط الفريم على ورقة القياس وصوّر — المقاسات بتطلع لوحدها'}</div></div>`;
   } else if (shTab){
@@ -3942,7 +3991,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 102;
+const APP_V = 103;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
