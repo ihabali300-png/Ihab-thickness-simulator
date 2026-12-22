@@ -3,25 +3,68 @@
 // Downloaded once in 4 parts from /models/birefnet/ and kept by the service worker.
 const BASE = new URL('../models/birefnet/', import.meta.url).href;
 const PARTS = [45000000, 45000000, 45000000, 10805534], S = 768;
-let loading = null;
+let loading = null, worker = null, useWorker = true, wid = 0;
+const pending = new Map();
 
 export function rimlessReady(){ return !!(loading && loading.done); }
+
+function getWorker(){
+  if (!useWorker || typeof Worker === 'undefined') return null;
+  if (worker) return worker;
+  try{
+    worker = new Worker(new URL('./rimless-worker.js', import.meta.url), { type:'module' });
+    worker.onmessage = e => {
+      const m = e.data || {}, cb = pending.get(m.id); if (!cb) return;
+      if (m.type === 'prog'){ cb.onProg && cb.onProg(m.p, m.phase); return; }
+      pending.delete(m.id);
+      if (m.type === 'ok') cb.res(m); else cb.rej(new Error(m.msg || 'worker error'));
+    };
+    worker.onerror = () => {
+      useWorker = false; worker = null;
+      for (const [, cb] of pending) cb.rej(new Error('worker failed'));
+      pending.clear();
+    };
+    return worker;
+  }catch(e){ useWorker = false; worker = null; return null; }
+}
+
+function callWorker(cmd, payload, transfer, onProg){
+  const w = getWorker(); if (!w) return Promise.reject(new Error('no worker'));
+  return new Promise((res, rej) => {
+    const id = ++wid; pending.set(id, { res, rej, onProg });
+    try{ w.postMessage({ id, cmd, ...payload }, transfer || []); }
+    catch(err){ pending.delete(id); rej(err); }
+  });
+}
+
+async function loadDirect(onProg){
+  const ort = await import('./ort/ort.wasm.min.mjs');
+  ort.env.wasm.wasmPaths = new URL('./ort/', import.meta.url).href;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  const total = PARTS.reduce((a, b) => a + b, 0), buf = new Uint8Array(total); let got = 0, off = 0;
+  for (let i = 0; i < PARTS.length; i++){
+    const r = await fetch(BASE + 'part' + i); if (!r.ok) throw new Error('model part ' + i + ': ' + r.status);
+    const rd = r.body.getReader();
+    for (;;){ const { done, value } = await rd.read(); if (done) break; buf.set(value, off); off += value.length; got += value.length; onProg && onProg(got / total, 'dl'); }
+  }
+  if (off !== total) throw new Error('model size ' + off);
+  onProg && onProg(1, 'init');
+  const sess = await ort.InferenceSession.create(buf, { executionProviders:['wasm'], graphOptimizationLevel:'all' });
+  return { ort, sess };
+}
 
 export function loadRimless(onProg){
   if (loading) return loading;
   loading = (async () => {
-    const ort = await import('./ort/ort.wasm.min.mjs');
-    ort.env.wasm.wasmPaths = new URL('./ort/', import.meta.url).href;
-    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
-    const total = PARTS.reduce((a, b) => a + b, 0), buf = new Uint8Array(total); let got = 0, off = 0;
-    for (let i = 0; i < PARTS.length; i++){
-      const r = await fetch(BASE + 'part' + i); if (!r.ok) throw new Error('model part ' + i + ': ' + r.status);
-      const rd = r.body.getReader();
-      for (;;){ const { done, value } = await rd.read(); if (done) break; buf.set(value, off); off += value.length; got += value.length; onProg && onProg(got / total); }
+    if (getWorker()){
+      try{
+        const r = await callWorker('load', {}, [], onProg);
+        window.__rimlessWorker = { ok:true, threads:r.threads || 1 };
+        loading.done = true; return { worker:true };
+      }catch(e){ console.warn('rimless worker fallback:', e); useWorker = false; if (worker){ try{ worker.terminate(); }catch(_){} worker = null; } }
     }
-    if (off !== total) throw new Error('model size ' + off);
-    const sess = await ort.InferenceSession.create(buf, { executionProviders:['wasm'], graphOptimizationLevel:'all' });
-    const out = { ort, sess }; loading.done = true; return out;
+    window.__rimlessWorker = { ok:false };
+    const out = await loadDirect(onProg); loading.done = true; return out;
   })();
   loading.catch(() => { loading = null; });
   return loading;
@@ -29,7 +72,7 @@ export function loadRimless(onProg){
 
 // canvas + region (px) → Float32Array S×S, 0…1 (1 = object: lenses, bridge, temples), letterboxed to keep aspect ratio
 export async function segment(canvas, roi){
-  const { ort, sess } = await loadRimless();
+  const eng = await loadRimless();
   const rw = Math.max(1, roi.x1 - roi.x0), rh = Math.max(1, roi.y1 - roi.y0), side = Math.max(rw, rh);
   const dw = Math.max(1, Math.round(rw * S / side)), dh = Math.max(1, Math.round(rh * S / side));
   const ox = Math.floor((S - dw) / 2), oy = Math.floor((S - dh) / 2);
@@ -52,8 +95,15 @@ export async function segment(canvas, roi){
     gray[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
     for (let k = 0; k < 3; k++) x[k * N + i] = (d[i * 4 + k] / 255 - M[k]) / SD[k];
   }
-  const out = await sess.run({ input:new ort.Tensor('float32', x, [1, 3, S, S]) });
-  const mask = out.mask.data; mask._pad = { ox, oy, dw, dh }; mask._gray = gray;
+  let mask;
+  if (eng.worker){
+    const r = await callWorker('run', { x }, [x.buffer]);
+    mask = r.mask;
+  } else {
+    const out = await eng.sess.run({ input:new eng.ort.Tensor('float32', x, [1, 3, S, S]) });
+    mask = out.mask.data;
+  }
+  mask._pad = { ox, oy, dw, dh }; mask._gray = gray;
   return { mask, S };
 }
 
@@ -62,11 +112,15 @@ export async function segment(canvas, roi){
    then read on the ORIGINAL mask (so corners stay sharp), inside the lens blob grown back by that radius.
    Returns { lenses:[{ pts (canvas px), cx, cy, w, h (mm) }], gap (mm, lens to lens) } or null. */
 export function lensesFromMask(mask, S, roi, sPx, opts = {}){
+  let bestSingle = null;
   for (const f of [1.6, 2.6, 3.6]){
     const r = lensesAt(mask, S, roi, sPx, f, opts);
-    if (r) return r.bad ? null : r;   // pair found but failed symmetry gate → stop (don't escalate opening to bypass gate)
+    if (!r) continue;
+    if (r.bad) return null;          // pair found but failed symmetry gate → stop (don't escalate opening to bypass gate)
+    if (r.lenses.length === 2) return r;
+    if (!bestSingle) bestSingle = r; // remember earliest clean single lens (least erosion), keep checking if a pair separates
   }
-  return null;
+  return bestSingle;
 }
 
 // bounding box (canvas px) of everything the model marked — used to zoom in for a second look
@@ -105,12 +159,77 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
     const gap = (b.x0 - a.x1) * sx / sPx; if (gap < 5 || gap > 32) continue;
     if (Math.abs(a.cy - b.cy) * sy / sPx > (opts.mat ? 4 : 10) || a.wm / b.wm < 0.85 || a.wm / b.wm > 1.18 || a.hm / b.hm < 0.85 || a.hm / b.hm > 1.18) continue;
     const sc = a.n + b.n; if (!pair || sc > pair.sc) pair = { a, b, sc }; }
-  if (!pair && opts.mat) return null;   // P2: single lens on the mat → reject to manual tap
   const use = pair ? [pair.a, pair.b] : [cand.sort((u, v) => v.n - u.n)[0]];
   // the blob grown back by r (so the outline can reach the true corners, but not run up a temple)
   const grow = c => { const G = new Uint8Array(N); for (let i = 0; i < N; i++) if (lab[i] === c.id) G[i] = 1; return morph(G, r + 1, true); };
   // radius in 1° steps; then cut short outward bumps (an endpiece, a nose pad) and fill thin dips — a lens edge is smooth
   const win = (a, deg, mx) => { const h = deg >> 1; return a.map((_, i) => { let v = a[i]; for (let d = -h; d <= h; d++){ const u = a[(i + d + 360) % 360]; if (mx ? u > v : u < v) v = u; } return v; }); };
+  // convex hull + dent stats + arc-length uniform smoothing (rimless lenses are convex & smooth — fills temple/pad dents and kills polygon facets)
+  const hull2D = P => {
+    const Q = P.map(p => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of Q){ while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = Q.length - 1; i >= 0; i--){ const p = Q[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  };
+  const rayPoly = (Q, cx, cy, t) => {
+    const ux = Math.cos(t), uy = -Math.sin(t); let best = 0;
+    for (let i = 0, j = Q.length - 1; i < Q.length; j = i++){
+      const ax = Q[j][0] - cx, ay = Q[j][1] - cy, ex = Q[i][0] - Q[j][0], ey = Q[i][1] - Q[j][1], den = ux * ey - uy * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const sR = (ax * ey - ay * ex) / den, u = (ax * uy - ay * ux) / den;
+      if (sR > 0 && u >= 0 && u <= 1 && sR > best) best = sR;
+    }
+    return best;
+  };
+  // Selective dent filling (hull ONLY where a real inward dent exists, keeping the true curved edge elsewhere)
+  // + Fourier descriptor low-pass (K = 12 harmonics, cosine taper 6..12) so curves are silky-smooth with zero polygonal flat chords.
+  const fillRealDents = (sm, cx, cy, Hh) => {
+    const Rh = Array.from({ length:360 }, (_, a) => rayPoly(Hh, cx, cy, a / 180 * Math.PI));
+    const gap = Rh.map((rh, a) => Math.max(0, rh - sm[a]));
+    const out = sm.slice(), p = ppm || 1, thr = 0.45 * p, minDeep = 2.0 * p, maxDeep = 16 * p;
+    let i = 0; while (i < 360 && gap[i] > thr) i++;
+    for (let k = 0; k < 360; k++){
+      const a = (i + k) % 360; if (gap[a] <= thr) continue;
+      let e = k; while (e < 360 && gap[(i + e) % 360] > thr) e++;
+      let deep = 0; for (let q = k; q < e; q++) deep = Math.max(deep, gap[(i + q) % 360]);
+      if (deep >= minDeep && deep <= maxDeep){
+        for (let q = k; q < e; q++) out[(i + q) % 360] = Rh[(i + q) % 360];
+      }
+      k = e;
+    }
+    return out;
+  };
+  const fourierSmooth = (P, nPts = 360, K = 12, kTaper = 6) => {
+    const cum = [0];
+    for (let i = 0; i < P.length; i++){ const a = P[i], b = P[(i + 1) % P.length]; cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const perim = cum[P.length] || 1, Q = []; let j = 0;
+    for (let k = 0; k < nPts; k++){
+      const d = k * perim / nPts;
+      while (j < P.length - 1 && cum[j + 1] < d) j++;
+      const seg = Math.max(1e-6, cum[j + 1] - cum[j]), f = (d - cum[j]) / seg;
+      const a = P[j], b = P[(j + 1) % P.length];
+      Q.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+    }
+    const N = Q.length, outX = new Float64Array(N), outY = new Float64Array(N);
+    for (let h = 0; h <= K; h++){
+      let rx = 0, ix = 0, ry = 0, iy = 0;
+      for (let m = 0; m < N; m++){
+        const th = 2 * Math.PI * h * m / N, cs = Math.cos(th), sn = Math.sin(th);
+        rx += Q[m][0] * cs; ix += Q[m][0] * sn;
+        ry += Q[m][1] * cs; iy += Q[m][1] * sn;
+      }
+      const tap = h <= kTaper ? 1 : 0.5 * (1 + Math.cos(Math.PI * (h - kTaper) / (K - kTaper + 1)));
+      const w = (h ? 2 : 1) / N * tap;
+      for (let m = 0; m < N; m++){
+        const th = 2 * Math.PI * h * m / N, cs = Math.cos(th), sn = Math.sin(th);
+        outX[m] += w * (rx * cs + ix * sn);
+        outY[m] += w * (ry * cs + iy * sn);
+      }
+    }
+    return Array.from({ length:N }, (_, m) => [outX[m], outY[m]]);
+  };
   // P1: snap BiRefNet's rough outline onto the thin bright glass edge (cuts nasal nose-pad & temporal hinge leaks)
   const gray = mask._gray, ppm = sPx / sx;
   const gAt = (x, y) => {
@@ -183,17 +302,37 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
         const i = y * S + x; if (!G[i]) { if (e - last > 3 * r) break; continue; } if (B[i]) last = e; }
       rad.push(last + 0.5); }
     const sm0 = win(win(win(win(rad, 6, true), 6, false), 24, false), 24, true);
-    const sm = snapRidge(c.cx, c.cy, sm0), pts = [];
-    for (let a = 0; a < 360; a++){ const t = a / 180 * Math.PI; pts.push([roi.x0 + (c.cx + Math.cos(t) * sm[a] - ox) * sx, roi.y0 + (c.cy - Math.sin(t) * sm[a] - oy) * sy]); }
+    const sm = snapRidge(c.cx, c.cy, sm0);
+    const rawPts = Array.from({ length:360 }, (_, a) => { const t = a / 180 * Math.PI; return [c.cx + Math.cos(t) * sm[a], c.cy - Math.sin(t) * sm[a]]; });
+    // measure inward dents BEFORE convex hull (used to pick the cleaner lens between L and R)
+    const Hh = hull2D(rawPts);
+    let dentMax = 0, dentSum = 0;
+    for (let a = 0; a < 360; a++){
+      const rh = rayPoly(Hh, c.cx, c.cy, a / 180 * Math.PI), d = Math.max(0, rh - sm[a]) / (ppm || 1);
+      if (d > dentMax) dentMax = d; dentSum += d;
+    }
+    // Fill only genuine inward dents using the hull, keep the true curved edge everywhere else, then Fourier smooth (K = 12)
+    const smFill = fillRealDents(sm, c.cx, c.cy, Hh);
+    const fillPts = Array.from({ length:360 }, (_, a) => { const t = a / 180 * Math.PI; return [c.cx + Math.cos(t) * smFill[a], c.cy - Math.sin(t) * smFill[a]]; });
+    const cleanS = fourierSmooth(fillPts, 360, 12, 6);
+    const pts = cleanS.map(([x, y]) => [roi.x0 + (x - ox) * sx, roi.y0 + (y - oy) * sy]);
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     return { pts, cx:roi.x0 + (c.cx - ox) * sx, cy:roi.y0 + (c.cy - oy) * sy, w:(Math.max(...xs) - Math.min(...xs)) / sPx, h:(Math.max(...ys) - Math.min(...ys)) / sPx,
-      x0:Math.min(...xs), x1:Math.max(...xs) }; });
-  let gap = null;
+      x0:Math.min(...xs), x1:Math.max(...xs), fill:c.fill, dentMax, dentMean:dentSum / 360 }; });
+  let gap = null, pick = lenses[0];
   if (lenses.length === 2){
     const [L, Rr] = lenses.slice().sort((u, v) => u.cx - v.cx);
-    // P2: strict symmetry gate on the mat (|wL−wR| ≤ 2 mm, |hL−hR| ≤ 2 mm, vertical offset ≤ 3 mm)
-    if (opts.mat && (Math.abs(L.w - Rr.w) > 2.0 || Math.abs(L.h - Rr.h) > 2.0 || Math.abs(L.cy - Rr.cy) / sPx > 3.0)) return { bad:true };
+    // symmetry gate on the mat (height & alignment strict; width allows up to 4.5 mm when one lens absorbed a nose pad and the other is cleaner)
+    if (opts.mat && (Math.abs(L.w - Rr.w) > 4.5 || Math.abs(L.h - Rr.h) > 2.5 || Math.abs(L.cy - Rr.cy) / sPx > 3.5)) return { bad:true };
+    // pick the cleaner lens (fewer dents/notches and less outward nose-pad/temple inflation); index.html mirrors the left lens automatically
+    const minW = Math.min(L.w, Rr.w);
+    const bad = l => l.dentMax * 2.0 + l.dentMean * 8.0 + (l.w - minW) * 0.8;
+    pick = bad(L) < bad(Rr) - 0.15 ? L : Rr;
     gap = (Rr.x0 - L.x1) / sPx;
+  } else if (opts.mat){
+    // single lens on the mat (e.g. price tag hid the other lens): accept ONLY if it is a clean, full-sized lens
+    const l = lenses[0];
+    if (!(l.w >= 38 && l.w <= 64 && l.h >= 24 && l.h <= 54 && l.fill >= 0.72 && l.dentMax <= 4.5)) return null;
   }
-  return { lenses, gap };
+  return { lenses, gap, pick };
 }

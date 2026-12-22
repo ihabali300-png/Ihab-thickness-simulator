@@ -2246,8 +2246,11 @@ async function matFind(R){
     dblFrom.symOK = runs.length === 2 && w1 >= 1.5 && w1 <= 6.5 && w2 >= 1.5 && w2 <= 6.5 && Math.abs(w2 - w1) <= 2.0;
     return d > 9 && d < 28 ? d : null; };
   const zoneAt = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); return Z[Math.round(cy / P.length / k) * W + Math.round(cx / P.length / k)]; };
-  if (!lenses.length) return { lenses:[], gapMM:0, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
-  return { lenses:use, gapMM:pair ? pair.gap : 0, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
+  let mDark = 0, mLight = 0;
+  for (let y = 0; y < H; y++) for (let x = 70 * q; x < 227 * q; x++){ const i = y * W + x; if (!M[i]) continue; if (Z[i] === 1) mDark++; else if (Z[i] === 2) mLight++; }
+  mDark = +(mDark / (q * q)).toFixed(0); mLight = +(mLight / (q * q)).toFixed(0);
+  if (!lenses.length) return { lenses:[], gapMM:0, mDark, mLight, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
+  return { lenses:use, gapMM:pair ? pair.gap : 0, mDark, mLight, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
 }
 function snapEdge(src, P, opt = {}){
   const N = 360, band = opt.band || 0.05;
@@ -2610,7 +2613,7 @@ let matRim = null, matRimFor = null, matXf = null;   // matXf: photo px → mat 
    // rim widths (mm, per degree) found on the mat — used once by the next applyLensOutline
 function applyLensOutline(img, cv, P, sMM, dblMM, msgNoMM){
   const W = img.cv.width, H = img.cv.height, sx = W / cv.width, sy = H / cv.height;
-  if (sMM) try{ P = fillDents(P, 4 * sMM, 360); let cx = 0; P.forEach(p => cx += p[0]); cx /= P.length;
+  if (sMM && state.frame !== 'rimless') try{ P = fillDents(P, 4 * sMM, 360); let cx = 0; P.forEach(p => cx += p[0]); cx /= P.length;
   }catch(e){ console.error(e); }   // nose pads seen through the lens
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; P.forEach(p => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
   const pw = (x1 - x0) * 0.12, ph = (y1 - y0) * 0.12, box = { x0:Math.max(0, (x0 - pw) / W), x1:Math.min(1, (x1 + pw) / W), y0:Math.max(0, (y0 - ph) / H), y1:Math.min(1, (y1 + ph) / H) };
@@ -2618,10 +2621,11 @@ function applyLensOutline(img, cv, P, sMM, dblMM, msgNoMM){
   const tr = traceLens(img, box, { side:mirror ? -1 : 1 }), L = lastTrace;
   const pts = []; for (let a = 0; a < 180; a++){ const q = P[a * 2]; pts.push([q[0] - L.cx, L.cy - q[1]]); }
   const t2 = { ...tr, pts, quality:0.99, ai:true };
-  if (sMM) try{ const hi = trHi && Math.abs(trHi.width / trHi.height - W / H) < 0.02 ? trHi : img.cv, k = hi.width / W;
+  if (sMM && state.frame !== 'rimless') try{ const hi = trHi && Math.abs(trHi.width / trHi.height - W / H) < 0.02 ? trHi : img.cv, k = hi.width / W;
     const rm = measureRim(hi, pts.map(([x, y]) => [(L.cx + x) * k, (L.cy - y) * k]), sMM * k, (x1 - x0) * k);
     if (rm) tr.rim = rm; }catch(e){ console.error(e); }   // 🖼️ outer rim edge measured on the photo
-  if (sMM && matRim){ const mw = (x1 - x0) / sMM; tr.rim = pts.map((_, i) => matRim[(i * 2) % 360] / mw); window.__rim = matRim; matRim = null; }
+  if (state.frame === 'rimless') tr.rim = null;
+  else if (sMM && matRim){ const mw = (x1 - x0) / sMM; tr.rim = pts.map((_, i) => matRim[(i * 2) % 360] / mw); window.__rim = matRim; matRim = null; }
   else if (sMM && matRimFor) try{ const mw = (x1 - x0) / sMM, rmm = matRimFor.fn(pts.map(([x, y]) => [(L.cx + x) * matRimFor.toR, (L.cy - y) * matRimFor.toR])); tr.rim = rmm.map(v => v / mw); window.__rim = rmm; }catch(e){ console.error(e); }   // 📄 the mat knows the paper → rim measured against it
   // preview
   const pc = document.createElement('canvas'), pad = 1.5, px = Math.max(0, L.cx - L.hw * pad), py = Math.max(0, L.cy - L.hh * pad);
@@ -2763,44 +2767,92 @@ async function cardMeasure(file, pre){
     L.sort((a, b) => b[3] - a[3]); const q = L[Math.floor(L.length * 0.3)] || [235, 235, 235]; g3.fillStyle = `rgb(${q[0]},${q[1]},${q[2]})`; g3.fillRect(x0, y0, x1 - x0, y1 - y0);
     return { cv:c2, ctx:g3, data:g3.getImageData(0, 0, W2, H2) }; })();
   // 📄 mat: we know how the printed paper looks → frame = whatever differs from it (used for clear frames + the outer rim)
+  // (skipped when rimless on the mat: BiRefNet runs in its Web Worker and never uses matFind/findFrames → avoids ~1.5 s UI stall)
+  const skipClassic = state.frame === 'rimless' && !!R.mat;
   let mf = null;
-  if (R.mat){ try{ mf = await matFind(R); }catch(e){ console.error(e); window.__mfErr = String(e && e.stack || e); }
+  if (R.mat && !skipClassic){ try{ mf = await matFind(R); }catch(e){ console.error(e); window.__mfErr = String(e && e.stack || e); }
     matRimFor = mf && mf.rimFor ? { fn:mf.rimFor, toR:R.canvas.width / W2 } : null; matXf = { s:R.s, mirror:!!R.mirror, toR:R.canvas.width / W2 };
-    window.__mf = mf ? { n:mf.lenses.length, gap:mf.gapMM, L:mf.lenses.map(l => [l.w, l.h, l.cx|0, l.cy|0]) } : 'null'; }
-  let found = []; try{ found = findFrames(hidden).filter(f => !onCard(f)); if (!found.length) found = findFrames(img).filter(f => !onCard(f)); }catch(e){ console.error(e); }
-  let frames = []; try{ frames = found.map(f => ({ ...f, pts:f.mirror ? mirrorPts(f.tr.pts) : f.tr.pts, rim:f.mirror ? mirrorArr(f.tr.rim) : f.tr.rim })); }catch(e){ console.error(e); }
+    window.__mf = mf ? { n:mf.lenses.length, gap:mf.gapMM, mDark:mf.mDark, mLight:mf.mLight, rimMed:mf.lenses.map(l => { const a = (l.rim || []).slice().sort((u, v) => u - v); return a.length ? +a[a.length >> 1].toFixed(2) : null; }), str:mf.lenses.map(l => l.g ? +l.g.strong.toFixed(2) : null), L:mf.lenses.map(l => [l.w, l.h, l.cx|0, l.cy|0]) } : 'null'; }
+  else if (R.mat) matXf = { s:R.s, mirror:!!R.mirror, toR:R.canvas.width / W2 };
+  let found = []; if (!skipClassic) try{ found = findFrames(hidden).filter(f => !onCard(f)); if (!found.length) found = findFrames(img).filter(f => !onCard(f)); }catch(e){ console.error(e); }
+  let frames = []; if (!skipClassic) try{ frames = found.map(f => ({ ...f, pts:f.mirror ? mirrorPts(f.tr.pts) : f.tr.pts, rim:f.mirror ? mirrorArr(f.tr.rim) : f.tr.rim })); }catch(e){ console.error(e); }
+  window.__framesN = { n:frames.length, paired:frames.filter(f => f.paired).length };
   lastPhoto = { img, c:[0.5, 0.5], s:sPx };
-  // 🔍 rimless: a fine-edge segmentation model (BiRefNet) finds the bare lenses — the classic tracer can't
-  if (state.frame === 'rimless'){
-    const ok = await (async () => {
-      let rm; try{ rm = await import('./ai/rimless.js'); }catch(e){ console.error(e); return false; }
-      const Rc = R.canvas, sR = R.s, mm = (a, b, c, d) => ({ x0:Math.max(0, a * sR), y0:Math.max(0, b * sR), x1:Math.min(Rc.width, c * sR), y1:Math.min(Rc.height, d * sR) });
-      let roi = R.mat ? (R.ver === 3 ? mm(27, 6, 270, 204) : mm(38, 36, 259, 176)) : { x0:0, y0:0, x1:Rc.width, y1:Rc.height };
-      try{
-        if (!rm.rimlessReady()) say('⬇️ بنزّل موديل الرملس (145 ميجا) — مرة واحدة بس…');
-        await rm.loadRimless(p => say(`⬇️ بنزّل موديل الرملس مرة واحدة… ${Math.round(p * 100)}%`));
-        say('🔍 بحدد عدسات الرملس…'); await tick();
-        let seg = await rm.segment(Rc, roi), res = rm.lensesFromMask(seg.mask, seg.S, roi, sR);
-        // 2nd look, zoomed on the frame: the model sees the edges much better when the glasses fill the picture
-        const mb = res && res.lenses.length ? null : rm.maskBox(seg.mask, seg.S, roi);
-        if ((res && res.lenses.length) || mb){ const m2 = 14 * sR, xs = res && res.lenses.length ? res.lenses.flatMap(l => [l.x0, l.x1]) : [mb.x0, mb.x1], ys = res && res.lenses.length ? res.lenses.flatMap(l => l.pts.map(p => p[1])) : [mb.y0, mb.y1];
-          const r2 = { x0:Math.max(roi.x0, Math.min(...xs) - m2), x1:Math.min(roi.x1, Math.max(...xs) + m2), y0:Math.max(roi.y0, Math.min(...ys) - m2), y1:Math.min(roi.y1, Math.max(...ys) + m2) };
-          if ((r2.x1 - r2.x0) * (r2.y1 - r2.y0) < 0.6 * (roi.x1 - roi.x0) * (roi.y1 - roi.y0)){ say('🔍 بقرّب على الفريم وبدقق الحواف…'); await tick();
-            const seg2 = await rm.segment(Rc, r2), res2 = rm.lensesFromMask(seg2.mask, seg2.S, r2, sR, { mat:!!R.mat }); res = res2; }
-          else if (R.mat) res = rm.lensesFromMask(seg.mask, seg.S, roi, sR, { mat:true }); }
-        if (!res) return false;
-        const pick = res.lenses.slice().sort((a, b) => b.cx - a.cx)[0], k2 = W2 / Rc.width;
-        lastPhoto = { img, c:[pick.cx * k2 / W2, pick.cy * k2 / H2], s:sPx };
-        const ok2 = applyLensOutline(img, sc, pick.pts.map(([x, y]) => [x * k2, y * k2]), sPx, res.lenses.length > 1 ? res.gap : null, '');
-        if (ok2){ window.__cardRes = { A:state.A, B:state.B, D:res.lenses.length > 1 ? state.DBL : null, via:'rimless' };
-          if (res.lenses.length < 2) say(`📏 تم ✓ مقاس دقيق: A ${state.A} • B ${state.B} مم — لقيت عدسة واحدة، فالبردج متقاسش`); }
-        return ok2;
-      }catch(e){ console.error(e); window.__rimlessErr = String(e && e.message || e); say('⚠️ موديل الرملس: ' + window.__rimlessErr.slice(0, 80)); await new Promise(r => setTimeout(r, 1500)); return false; }
+  // 🔍 rimless: a fine-edge segmentation model (BiRefNet in a Web Worker) finds the bare lenses — the classic tracer can't
+  const runRimless = async () => {
+    const bar = (() => {
+      let el = document.getElementById('rimBar');
+      if (!el && $('shNote') && $('shNote').parentNode){
+        el = document.createElement('div'); el.id = 'rimBar';
+        el.style.cssText = 'width:100%;height:7px;border-radius:99px;background:#14281b;overflow:hidden;margin-top:6px';
+        el.innerHTML = '<div style="height:100%;width:0%;background:#a3e635;transition:width .16s linear;border-radius:99px"></div>';
+        $('shNote').after(el);
+      }
+      return {
+        set: p => { const f = el && el.firstElementChild; if (f) f.style.width = Math.max(0, Math.min(100, Math.round(p))) + '%'; },
+        end: () => { if (el) el.remove(); }
+      };
     })();
-    if (ok) return;
+    let pTimer = null;
+    const startEst = (label, p0, p1) => {
+      clearInterval(pTimer); const t0 = performance.now(), est = window.__rimDur || 4500;
+      say(`${label} ${p0}%`); bar.set(p0);
+      pTimer = setInterval(() => {
+        const f = Math.min(1, (performance.now() - t0) / est), pct = Math.round(p0 + (p1 - p0) * (1 - Math.exp(-2.4 * f)));
+        say(`${label} ${pct}%`); bar.set(pct);
+      }, 140);
+      return t0;
+    };
+    let rm; try{ rm = await import('./ai/rimless.js'); }catch(e){ console.error(e); bar.end(); return false; }
+    const Rc = R.canvas, sR = R.s, mm = (a, b, c, d) => ({ x0:Math.max(0, a * sR), y0:Math.max(0, b * sR), x1:Math.min(Rc.width, c * sR), y1:Math.min(Rc.height, d * sR) });
+    let roi = R.mat ? (R.ver === 3 ? mm(27, 6, 270, 204) : mm(38, 36, 259, 176)) : { x0:0, y0:0, x1:Rc.width, y1:Rc.height };
+    try{
+      if (!rm.rimlessReady()){ say('⬇️ بنزّل موديل الرملس (145 ميجا) — مرة واحدة بس…'); bar.set(2); }
+      await rm.loadRimless((p, phase) => {
+        if (phase === 'init'){ say('⚙️ بجهّز موديل الرملس…'); bar.set(95); }
+        else { const pct = Math.round(p * 100); say(`⬇️ بنزّل موديل الرملس مرة واحدة… ${pct}%`); bar.set(pct); }
+      });
+      let t0 = startEst('🔍 بحدد عدسات الرملس…', 5, 48); await tick();
+      let seg = await rm.segment(Rc, roi), res = rm.lensesFromMask(seg.mask, seg.S, roi, sR);
+      window.__rimDur = Math.max(1500, performance.now() - t0);
+      // 2nd look, zoomed on the frame: the model sees the edges much better when the glasses fill the picture
+      const mb = res && res.lenses.length >= 2 ? null : rm.maskBox(seg.mask, seg.S, roi);
+      if ((res && res.lenses.length >= 2) || mb){ const m2 = 14 * sR, xs = res && res.lenses.length >= 2 ? res.lenses.flatMap(l => [l.x0, l.x1]) : [mb.x0, mb.x1], ys = res && res.lenses.length >= 2 ? res.lenses.flatMap(l => l.pts.map(p => p[1])) : [mb.y0, mb.y1];
+        const r2 = { x0:Math.max(roi.x0, Math.min(...xs) - m2), x1:Math.min(roi.x1, Math.max(...xs) + m2), y0:Math.max(roi.y0, Math.min(...ys) - m2), y1:Math.min(roi.y1, Math.max(...ys) + m2) };
+        if ((r2.x1 - r2.x0) * (r2.y1 - r2.y0) < 0.6 * (roi.x1 - roi.x0) * (roi.y1 - roi.y0)){
+          t0 = startEst('🔍 بقرّب على الفريم وبدقق الحواف…', 50, 96); await tick();
+          const seg2 = await rm.segment(Rc, r2), res2 = rm.lensesFromMask(seg2.mask, seg2.S, r2, sR, { mat:!!R.mat }); res = res2;
+          window.__rimDur = Math.max(1500, performance.now() - t0); }
+        else if (R.mat) res = rm.lensesFromMask(seg.mask, seg.S, roi, sR, { mat:true }); }
+      clearInterval(pTimer); bar.set(100);
+      if (!res) return false;
+      // ensure 3D view renders as Rimless (never Plastic)
+      state.frame = 'rimless'; state.depth = FRAME_DEPTHS.rimless;
+      if (familyOf(state.swatch) === 'plastic') state.swatch = DEFAULT_SWATCH.rimless;
+      customRim = null;
+      const pick = res.pick || res.lenses.slice().sort((a, b) => b.cx - a.cx)[0], k2 = W2 / Rc.width;
+      lastPhoto = { img, c:[pick.cx * k2 / W2, pick.cy * k2 / H2], s:sPx };
+      const ok2 = applyLensOutline(img, sc, pick.pts.map(([x, y]) => [x * k2, y * k2]), sPx, res.lenses.length > 1 ? res.gap : null, '');
+      if (ok2){ window.__cardRes = { A:state.A, B:state.B, D:res.lenses.length > 1 ? state.DBL : null, via:'rimless', frame:state.frame };
+        if (res.lenses.length < 2) say(`📏 تم ✓ مقاس دقيق: A ${state.A} • B ${state.B} مم — لقيت عدسة واحدة، فالبردج متقاسش`); }
+      return ok2;
+    }catch(e){ console.error(e); window.__rimlessErr = String(e && e.message || e); say('⚠️ موديل الرملس: ' + window.__rimlessErr.slice(0, 80)); await new Promise(r => setTimeout(r, 1500)); return false; }
+    finally{ clearInterval(pTimer); bar.end(); }
+  };
+  if (state.frame === 'rimless'){
+    if (await runRimless()) return;
     if (R.mat){ const whyT = '⚠️ عدسات الرملس مش واضحة كفاية أو غير متماثلة — المس داخل العدسة 👆 والمقاسات هتتحسب بالورقة';
       say(whyT); renderShapes(); aiTapMode(); const am2 = document.getElementById('atMsg'); if (am2) am2.textContent = whyT; return; }
     say('⚠️ موديل الرملس ملقاش العدسات — بجرّب الطريقة العادية…'); await tick();
+  }
+  // 🔍 auto-detect rimless on the mat even if the user left frame type on Plastic:
+  // no paired rimmed frame, frame is on the dark zone with low rim area (≤ 1800 mm²) and no real rim around lenses (mean median rim ≤ 1.6 mm)
+  const autoRimless = R.mat && state.frame !== 'rimless' && !frames.some(f => f.paired) && mf
+    && mf.mDark > 250 && mf.mDark <= 1800 && mf.mLight < 1500
+    && (!mf.lenses.length || mf.lenses.reduce((s, l) => { const a = (l.rim || []).slice().sort((u, v) => u - v); return s + (a.length ? a[a.length >> 1] : 0); }, 0) / mf.lenses.length <= 1.60);
+  if (autoRimless){
+    say('🔍 باين عليه فريم رملس — بشغّل موديل الرملس…'); await tick();
+    if (await runRimless()) return;
   }
   aiLoad(null);
   // trust the mat finder only when both lenses look like a real pair (clear frames can fool it → the user taps instead)
@@ -3049,10 +3101,10 @@ async function traceFrame(file){
         const r2 = { x0:Math.max(0, mb.x0 - m2), y0:Math.max(0, mb.y0 - m2), x1:Math.min(cvs.width, mb.x1 + m2), y1:Math.min(cvs.height, mb.y1 + m2) };
         note.textContent = '🔍 بقرّب على الفريم وبدقق الحواف…'; await new Promise(r => setTimeout(r, 30));
         const seg2 = await rm.segment(cvs, r2); let res = rm.lensesFromMask(seg2.mask, seg2.S, r2, sEst) || rm.lensesFromMask(seg.mask, seg.S, roi0, sEst);
-        if (res){ const pick = res.lenses.slice().sort((a, b) => b.cx - a.cx)[0];
+        if (res){ state.frame = 'rimless'; state.depth = FRAME_DEPTHS.rimless; if (familyOf(state.swatch) === 'plastic') state.swatch = DEFAULT_SWATCH.rimless; customRim = null;
+          const pick = res.pick || res.lenses.slice().sort((a, b) => b.cx - a.cx)[0];
           lastPhoto = { img, c:[pick.cx / cvs.width, pick.cy / cvs.height] };
-          let Pr = pick.pts; try{ Pr = fillDents(Pr, 5 * sEst, 360); }catch(e){}   // a nose pad or the bridge block leaves a dent at the nasal edge
-          applyLensOutline(img, cvs, Pr, null, null, 'تم ✓ 🔍 الذكاء حدد عدسة الرملس — ظبّط A و B بمقاس الذراع (أو صوّرها على ورقة القياس للمقاس الدقيق)'); return; } }   // no ruler → shape only (returns false by design)
+          applyLensOutline(img, cvs, pick.pts, null, null, 'تم ✓ 🔍 الذكاء حدد عدسة الرملس — ظبّط A و B بمقاس الذراع (أو صوّرها على ورقة القياس للمقاس الدقيق)'); return; } }   // no ruler → shape only (returns false by design)
       note.textContent = '⚠️ موديل الرملس ملقاش العدسات — بجرّب الطريقة العادية…';
     }catch(e){ console.error(e); window.__rimlessErr = String(e && e.message || e); note.textContent = '⚠️ موديل الرملس: ' + window.__rimlessErr.slice(0, 80) + ' — بجرّب الطريقة العادية…'; await new Promise(r => setTimeout(r, 1200)); }
     aiLoad(null);   // touch-to-select available at once; AI warms up in the background   // sharp copy for the manual editor (zoom without blur)
@@ -4043,7 +4095,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 108;
+const APP_V = 109;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
