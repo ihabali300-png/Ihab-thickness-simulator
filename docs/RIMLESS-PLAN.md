@@ -143,3 +143,20 @@ Checked Antigravity's code claims in `ai/rimless.js`: all correct (S×S stretch 
 **Phase 3 — speed:** A3 single pass → WebGPU check → P7 native ORT only if still > 3 s.
 **Phase 4 — only if still > 1 mm error:** P5 model trials offline (must replace BiRefNet, ≤150 MB, ≤3 s) or P6 fine-tune.
 Same rules as always: one change at a time, all photos before/after, no photo within 1 mm gets worse, a wrong confident number → manual tap.
+
+## 6. Phase 0 baseline (v106, 10 real rimless frames on mat v3, dark zone, 22 Dec 2026)
+Photos + true sizes: `E:\PROJECTES\test-photos\rimless\` (`sizes.csv`, outside the repo). One shot each, no flash pairs.
+| photo | A err | DBL err | B err |
+|---|---|---|---|
+| r1 | +6.5 | 0 | +0.5 |
+| r2 | +7.5 | −5.5 | +2.5 |
+| r3 | +9.0 | 0 | −1.5 |
+| r4 | +8.0 | +2.0 | +0.5 |
+| r5 | +5.0 | −4.5 | +1.5 |
+| r6 | +9.0 | −6.0 | −0.5 |
+| r7 | +6.0 | — (1 lens) | +1.0 |
+| r8 | +3.5 | −6.0 | −0.5 |
+| r9 | +3.0 | −5.5 | +1.5 |
+| r10 | +2.5 | — (1 lens) | +2.0 |
+MAE: **A 6.0 mm**, B 1.2 mm, DBL 3.7 mm (8 photos). 2/10 found only one lens.
+**Reading:** B is close; A is always too big and DBL too small → the lens outline leaks sideways (nasal pads / pad arms / endpiece clamps are merged into the lens), not up/down. This matches A1 (horizontal stretch) and the weak pair gate. Phase 1 should be judged first on A and DBL.
