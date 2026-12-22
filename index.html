@@ -2239,8 +2239,12 @@ async function matFind(R){
     for (let t = 0; t < 40 * q; t++){ const x = Math.round(nx[0] + sgn * t); if (x < 0 || x >= W) break; let f = 0;
       for (let dy = -q; dy <= q; dy++){ const yy = y0 + dy; if (yy >= 0 && yy < H && M[yy * W + x] && !shadow(yy * W + x)) f++; } const fr = f > q;
       if (fr){ if (!inF){ inF = true; st = t; } clean = 0; } else if (inF && ++clean >= 1.5 * q){ runs.push([st, t - clean]); inF = false; if (runs.length === 2) break; } }
-    if (inF) return null; if (!runs.length) return null; const end = runs[Math.min(1, runs.length - 1)][1] + 1;
-    const d = end / q - 1.5; window.__dblMat = [runs.map(r => r.map(v => +(v / q).toFixed(1))), d]; return d > 9 && d < 28 ? d : null; };
+    if (inF) return null; if (!runs.length) return null;
+    const w1 = (runs[0][1] - runs[0][0]) / q, w2 = runs.length > 1 ? (runs[1][1] - runs[1][0]) / q : 0;
+    const end = runs[Math.min(1, runs.length - 1)][1] + 1;
+    const d = end / q - 1.5; window.__dblMat = [runs.map(r => r.map(v => +(v / q).toFixed(1))), d];
+    dblFrom.symOK = runs.length === 2 && w1 >= 1.5 && w1 <= 6.5 && w2 >= 1.5 && w2 <= 6.5 && Math.abs(w2 - w1) <= 2.0;
+    return d > 9 && d < 28 ? d : null; };
   const zoneAt = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); return Z[Math.round(cy / P.length / k) * W + Math.round(cx / P.length / k)]; };
   if (!lenses.length) return { lenses:[], gapMM:0, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
   return { lenses:use, gapMM:pair ? pair.gap : 0, rimFor, isOuter, innerFrom, zoneAt, dblFrom };
@@ -2889,22 +2893,29 @@ async function cardMeasure(file, pre){
           let Q0 = f.other.tr.pts.map(([x, y]) => [(f.other.last.cx + x) * k, (f.other.last.cy - y) * k]);
           if (mf.isOuter(Q0)) Q0 = mf.innerFrom(Q0);
           pairDiff = Math.abs(w1 / sPx - wOf(Q0) / (sPx * k));
+          const px0 = Math.min(...Pn.map(p => p[0])), px1 = Math.max(...Pn.map(p => p[0]));
+          const qx0 = Math.min(...Q0.map(p => p[0])), qx1 = Math.max(...Q0.map(p => p[0]));
+          const gapR = px0 > qx1 ? px0 - qx1 : qx0 > px1 ? qx0 - px1 : 0;
+          if (f.bridge && gapR > 0 && w1 > 0) f.bridge = { ...f.bridge, dbl:gapR / (w1 * k) };
         }
         window.__whiteGuard = { stillOut, pairDiff:+pairDiff.toFixed(2) };
         if (stillOut || pairDiff > 2.0) whiteInnerBad = true;
       }
     } } }catch(e){ console.error(e); }   // both lenses shrink → the bridge gap grows by the same
+  const rawBridgeDbl = f.bridge ? f.bridge.dbl : null; let dblFromSymOK = true;
   try{ if (R.mat && mf && mf.dblFrom && f.bridge){ const k = R.canvas.width / W2, P0 = f.tr.pts.map(([x, y]) => [(f.last.cx + x) * k, (f.last.cy - y) * k]), d = mf.dblFrom(P0);
-    if (d){ const xs = f.tr.pts.map(p => p[0]), w = Math.max(...xs) - Math.min(...xs); f.bridge = { ...f.bridge, dbl:(d + CARD_BEVEL) * sPx / w }; } } }catch(e){ console.error(e); }   // 📄 DBL measured on the mat itself
+    if (d){ dblFromSymOK = !!mf.dblFrom.symOK; const xs = f.tr.pts.map(p => p[0]), w = Math.max(...xs) - Math.min(...xs); f.bridge = { ...f.bridge, dbl:(d + CARD_BEVEL) * sPx / w }; } } }catch(e){ console.error(e); }   // 📄 DBL measured on the mat itself
   try{ const L0 = f.last, k = R.canvas.width / W2, xs0 = f.tr.pts.map(p => p[0]);
     const P0 = f.tr.pts.map(([x, y]) => [(L0.cx + x) * k, (L0.cy - y) * k]), lw = (Math.max(...xs0) - Math.min(...xs0)) * k;
     const rm = mf && mf.rimFor ? mf.rimFor(P0).map(v => v * R.s / lw) : measureRim(R.canvas, P0, sPx * k, lw);
     if (rm){ f.tr = { ...f.tr, rim:rm }; f.rim = f.mirror ? mirrorArr(rm) : rm; } }catch(e){ console.error(e); }   // 🖼️ outer rim edge
   f.pts = f.mirror ? mirrorPts(f.tr.pts) : f.tr.pts;
   const xs = f.tr.pts.map(p => p[0]), ys = f.tr.pts.map(p => p[1]), wPx = Math.max(...xs) - Math.min(...xs), hPx = Math.max(...ys) - Math.min(...ys);
-  const bev = state.frame === 'rimless' ? 0 : CARD_BEVEL, A = wPx / sPx + bev, B = hPx / sPx + bev, D = f.bridge && f.bridge.dbl ? f.bridge.dbl * wPx / sPx - bev : null;
+  const bev = state.frame === 'rimless' ? 0 : CARD_BEVEL, A = wPx / sPx + bev, B = hPx / sPx + bev; let D = f.bridge && f.bridge.dbl ? f.bridge.dbl * wPx / sPx - bev : null;
   // 📄 an odd shape on the mat (too flat, odd bridge, or unsafe white-zone innerFrom) → ask for a tap / fallback
   if (whiteInnerBad || (R.mat && !weak && !(A > 36 && A < 62 && B > 24 && A / B < 1.9 && (!D || (D > 10 && D < 26))))){ if (whiteInnerBad){ toTap(); return; } if (await tryAI() || tryMF()) return; toTap(); return; }
+  // 🛡️ only switch DBL source (never routing): if dblFrom runs weren't two symmetric rims, fall back to geometric pair gap
+  if (!dblFromSymOK && f.bridge && rawBridgeDbl){ f.bridge = { ...f.bridge, dbl:rawBridgeDbl }; D = rawBridgeDbl * wPx / sPx - bev; }
   lastTrace = { ...f.last, mirror:!!f.mirror }; customPreview = f.tr.preview;
   lastPhoto = { img, c:[(f.box.x0 + f.box.x1) / 2, (f.box.y0 + f.box.y1) / 2], q:f.tr.quality, s:sPx };
   customBridge = f.bridge && f.bridge.top !== undefined ? f.bridge : null;
@@ -4029,7 +4040,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 105;
+const APP_V = 106;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
