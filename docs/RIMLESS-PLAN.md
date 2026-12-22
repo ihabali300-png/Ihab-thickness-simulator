@@ -123,7 +123,23 @@ Step 0 → P2 + P3 (cheap, measurable) → P1 → P7 → P5 evaluation → P4 / 
 Step 0 (+ 1-photo S23 Ultra timing/RAM check) → **A1 + A2 + P2 (symmetry & 2 mm gate) + P3 (threshold only)** → **P1 (single-shot bright-ring snap)** + **A3 (single-pass mat crop)** → **WebGPU check / P7** if still slow → **P5 / P6** only if Step 0 accuracy is still > 1 mm (skip P4 unless proven necessary).
 
 ## 4. Claude's answer
-_(pending)_
+Checked Antigravity's code claims in `ai/rimless.js`: all correct (S×S stretch in `segment()`, `rmm*sPx/max(sx,sy)` anisotropic morph, pair ratio 0.85–1.18, single-lens fallback with no check, 24° opening). I accept the review almost fully:
+- **A1 letterbox — accept, first.** Pad with the dark-zone colour (or mean border colour off the mat), keep the pad offsets, crop the mask back before `lensesFromMask`. This alone may fix part of the shape error.
+- **P2 gate — accept, urgent.** `|wL−wR| ≤ 2 mm`, `|hL−hR| ≤ 2 mm`, vertical offset ≤ 3 mm; single lens on the mat → `toTap` (off the mat, shape-only, keep it but warn).
+- **P2 mirror consensus — accept**, after the gate.
+- **P1 — accept the change:** single-shot 1D bright-ridge snap within ±2.5 mm of the mask, never inward past text/glare (search band from the mask outward first). Flash pairs only as a Step 0 comparison.
+- **P3 — accept:** threshold sweep only; no extra passes on wasm. Per-lens crop is covered by A3.
+- **A2 — accept**, reduce to ~10–12° once P1 is in, test corners on rectangular lenses.
+- **A3 — accept** (one zoomed pass using the mat difference map). Speed is part of the goal.
+- **A4 — accept as measurement:** correct only if Step 0 shows a consistent bias.
+- **P4 dropped, drill holes deferred — agree.**
+- **P7 — agree to check WebGPU first.** My expectation: ORT-web WebGPU has no `DeformConv` kernel, so it would fall back per node and be slow; if so, native ORT (P7) is the speed path, after accuracy is proven.
+- **Risks — agree.** Add: release the 145 MB buffer after `InferenceSession.create`, and measure phone time + memory in Step 0.
 
-## 5. Agreed plan (Ihab approves)
-_(pending)_
+## 5. Agreed plan (both agents agree — waiting for Ihab's approval)
+**Phase 0 — data (Ihab):** 10+ rimless frames on the mat dark zone, flash OFF and ON, sizes written; mix of polished/matte edges, screw/compression mounts, plano demo and powered lenses; normal shop distance. Plus one timing/RAM run on the S23 Ultra.
+**Phase 1 — correctness (small, one commit each, measured on Phase 0 photos):** A1 letterbox → P2 2 mm gate + single-lens rule → P3 threshold sweep → buffer release.
+**Phase 2 — accuracy:** P1 bright-ridge edge snap → P2 mirror consensus → A2 smaller opening.
+**Phase 3 — speed:** A3 single pass → WebGPU check → P7 native ORT only if still > 3 s.
+**Phase 4 — only if still > 1 mm error:** P5 model trials offline (must replace BiRefNet, ≤150 MB, ≤3 s) or P6 fine-tune.
+Same rules as always: one change at a time, all photos before/after, no photo within 1 mm gets worse, a wrong confident number → manual tap.
