@@ -1852,7 +1852,8 @@ function findFramesOne(img){
     if (mirror){ const tr2 = traceLens(img, pick.box, { side:-1 }); pick.tr = tr2; pick.last = lastTrace; }
     let bridge = null;
     if (left) try{ bridge = measureBridge(img, left, right); }catch(e){ console.error(e); }
-    frames.push({ ...pick, mirror, y:cy(pick), bridge, paired:!!left });
+    const other = left ? (pick === left ? right : left) : null;
+    frames.push({ ...pick, mirror, y:cy(pick), bridge, paired:!!left, other });
   }
   return frames.sort((a, b) => a.y - b.y).slice(0, 6);
 }
@@ -2225,7 +2226,8 @@ async function matFind(R){
   const isOuter = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= P.length; cy /= P.length; let out = 0, n = 0;
     for (let i = 0; i < P.length; i += 3){ const x = P[i][0] / k, y = P[i][1] / k, dx = P[i][0] - cx, dy = P[i][1] - cy, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
       let a = 0, b = 0; for (let t = 3; t <= 10; t++){ a += sam2(x - ux * t, y - uy * t); b += sam2(x + ux * t, y + uy * t); } a /= 8; b /= 8; n++; if (a > b + 6 && b < 8) out++; }
-    window.__isOuter = out / n; return out / n > 0.2; };
+    const zc = Z[Math.max(0, Math.min(H - 1, Math.round(cy / k))) * W + Math.max(0, Math.min(W - 1, Math.round(cx / k)))];
+    window.__isOuter = out / n; return out / n > (zc === 1 ? 0.2 : 0.05); };
   // …then walk inward from that line to where the frame ends and the lens begins (same smooth-path search, reversed)
   const innerFrom = P => { let cx = 0, cy = 0; P.forEach(p => { cx += p[0]; cy += p[1]; }); cx /= P.length; cy /= P.length;
     const Pm = P.map(([x, y]) => [x / k, y / k]), d = rimDP(Pm, cx / k, cy / k, -1);
@@ -2871,13 +2873,27 @@ async function cardMeasure(file, pre){
   if (!await aiRefine(img, f, null)) try{ snapTrace(img, f, 0.06); }catch(e){ console.error(e); }
   try{ f.tr = { ...f.tr, pts:fillDents(f.tr.pts, 4 * sPx) }; }catch(e){ console.error(e); }   // nose pads seen through the lens
   // 📄 an opaque/tinted frame on black: the tracer may grab the frame's OUTER edge → step in to the real lens edge
-  window.__innerFixed = 0;
+  window.__innerFixed = 0; let whiteInnerBad = false;
   try{ if (R.mat && mf && mf.isOuter){ const k = R.canvas.width / W2, P0 = f.tr.pts.map(([x, y]) => [(f.last.cx + x) * k, (f.last.cy - y) * k]);
+    const isDarkZone = mf.zoneAt(P0) === 1;
     const oFrac = mf.isOuter(P0) ? 1 : 0;   // also run when the line partly sits outside the rim (endpiece bulge)
-    if (oFrac || (!window.__noInner && mf.zoneAt(P0) === 1)){   // on black the tracer often sits in the rim
+    if (oFrac || (!window.__noInner && isDarkZone)){   // on black the tracer often sits in the rim
       const wOf = Q => { const xs = Q.map(p => p[0]); return Math.max(...xs) - Math.min(...xs); }, w0 = wOf(f.tr.pts);
       const Pn = mf.innerFrom(P0); f.tr = { ...f.tr, pts:Pn.map(([x, y]) => [x / k - f.last.cx, f.last.cy - y / k]) }; window.__innerFixed = 1;
-      const w1 = wOf(f.tr.pts); window.__dblDbg = [f.bridge && f.bridge.dbl, w0, w1, oFrac]; if (f.bridge && f.bridge.dbl && w1 > 0) f.bridge = { ...f.bridge, dbl:(f.bridge.dbl * w0 + (w0 - w1)) / w1 }; } } }catch(e){ console.error(e); }   // both lenses shrink → the bridge gap grows by the same
+      const w1 = wOf(f.tr.pts); window.__dblDbg = [f.bridge && f.bridge.dbl, w0, w1, oFrac]; if (f.bridge && f.bridge.dbl && w1 > 0) f.bridge = { ...f.bridge, dbl:(f.bridge.dbl * w0 + (w0 - w1)) / w1 };
+      // 🛡️ safety guard on the white zone: check the pair width symmetry (≤ 2 mm) and that innerFrom actually left the outer edge
+      if (!isDarkZone){
+        const stillOut = mf.isOuter(Pn);
+        let pairDiff = 0;
+        if (f.other && f.other.tr && f.other.last){
+          let Q0 = f.other.tr.pts.map(([x, y]) => [(f.other.last.cx + x) * k, (f.other.last.cy - y) * k]);
+          if (mf.isOuter(Q0)) Q0 = mf.innerFrom(Q0);
+          pairDiff = Math.abs(w1 / sPx - wOf(Q0) / (sPx * k));
+        }
+        window.__whiteGuard = { stillOut, pairDiff:+pairDiff.toFixed(2) };
+        if (stillOut || pairDiff > 2.0) whiteInnerBad = true;
+      }
+    } } }catch(e){ console.error(e); }   // both lenses shrink → the bridge gap grows by the same
   try{ if (R.mat && mf && mf.dblFrom && f.bridge){ const k = R.canvas.width / W2, P0 = f.tr.pts.map(([x, y]) => [(f.last.cx + x) * k, (f.last.cy - y) * k]), d = mf.dblFrom(P0);
     if (d){ const xs = f.tr.pts.map(p => p[0]), w = Math.max(...xs) - Math.min(...xs); f.bridge = { ...f.bridge, dbl:(d + CARD_BEVEL) * sPx / w }; } } }catch(e){ console.error(e); }   // 📄 DBL measured on the mat itself
   try{ const L0 = f.last, k = R.canvas.width / W2, xs0 = f.tr.pts.map(p => p[0]);
@@ -2887,8 +2903,8 @@ async function cardMeasure(file, pre){
   f.pts = f.mirror ? mirrorPts(f.tr.pts) : f.tr.pts;
   const xs = f.tr.pts.map(p => p[0]), ys = f.tr.pts.map(p => p[1]), wPx = Math.max(...xs) - Math.min(...xs), hPx = Math.max(...ys) - Math.min(...ys);
   const bev = state.frame === 'rimless' ? 0 : CARD_BEVEL, A = wPx / sPx + bev, B = hPx / sPx + bev, D = f.bridge && f.bridge.dbl ? f.bridge.dbl * wPx / sPx - bev : null;
-  // 📄 an odd shape on the mat (too flat, odd bridge) → let the AI / mat finder try, else ask for a tap
-  if (R.mat && !weak && !(A > 36 && A < 62 && B > 24 && A / B < 1.9 && (!D || (D > 10 && D < 26)))){ if (await tryAI() || tryMF()) return; toTap(); return; }
+  // 📄 an odd shape on the mat (too flat, odd bridge, or unsafe white-zone innerFrom) → ask for a tap / fallback
+  if (whiteInnerBad || (R.mat && !weak && !(A > 36 && A < 62 && B > 24 && A / B < 1.9 && (!D || (D > 10 && D < 26))))){ if (whiteInnerBad){ toTap(); return; } if (await tryAI() || tryMF()) return; toTap(); return; }
   lastTrace = { ...f.last, mirror:!!f.mirror }; customPreview = f.tr.preview;
   lastPhoto = { img, c:[(f.box.x0 + f.box.x1) / 2, (f.box.y0 + f.box.y1) / 2], q:f.tr.quality, s:sPx };
   customBridge = f.bridge && f.bridge.top !== undefined ? f.bridge : null;
@@ -4013,7 +4029,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 104;
+const APP_V = 105;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
