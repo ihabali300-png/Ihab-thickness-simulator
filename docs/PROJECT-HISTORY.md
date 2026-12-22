@@ -64,6 +64,9 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - **v106 (`7fd4d3c` — `dblFrom` symmetry check applied after routing gate + direct `Pn`/`Q0` geometric gap fallback):**
   - Auto success **20/24** (`toTap`: 4). **A 0.71 mm** (15/20 ≤ 1 mm) & **B 0.52 mm** (17/20 ≤ 1 mm) — **100% identical to v105 on all 24 photos (same path & numbers)**; **DBL 0.79 → 0.62 mm** (14/18 → **15/18** ≤ 1 mm).
   - **0 regressions**. Wins: `103604` DBL **`+2.75 → +0.23 mm`** (`18.23` vs `18.0`), `225205` DBL **`−3.00 → −2.63 mm`** (`15.37` vs `18.0`; physical inner nasal gap on mat ruler is ~16.5–17 mm).
+- **v109 (Rimless shape fidelity + Web Worker + auto-rimless detection on the mat):**
+  - **24 regular photos:** **100% identical to v106** (`0/24` diffs, `0/24` false positives on `autoRimless`, `20/24` auto, `MAE A 0.71 / B 0.52 / DBL 0.62 mm`).
+  - **10 rimless photos (tested in default `Plastic` mode, without tapping Rimless):** **10/10 auto** (`0 toTap`, all auto-switched to `Rimless` 3D), **MAE A 1.55 mm**, **B 0.80 mm** (`9/10 ≤ 1 mm`), **DBL 1.57 mm** (7 paired frames), smooth curved overlays with no notches or polygon chords (`docs/RIMLESS-PLAN.md` Section 9).
 
 ## 6. Lessons / things that went wrong before
 - Glare removal on the dark zone hurt the rim edge → removed (a0cc255).
@@ -76,11 +79,13 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - Tightening `tryAI` pair width symmetry from `4.5 mm` to `2.0 mm` cleanly rejected `103440` (`2.72 mm`) while keeping all accurate AI pairs (`≤ 1.83 mm`).
 - `isOuter` must be zone-aware: on the white zone all healthy inner contours are `0.000` (so `> 0.05` catches outer-rim slips like `225205` where shadows suppress `b < 8`), whereas lowering the dark-zone threshold below `0.20` would falsely trigger `innerFrom` on `223739` (`0.10`) and `223303` (`0.15`).
 - Keep DBL-source filtering **decoupled from path routing**: rejecting bogus `dblFrom` (`w2 = 0`) *before* the `D > 10` routing gate accidentally rerouted `224852` from `ai` (90 s, B `+0.5`) to `tracer` (8 s, B `+1.38`). Keeping `dblFrom` intact for the routing gate and checking `dblFrom.symOK` *after* the gate fixed `103604` & `225205` with zero A/B change anywhere.
+- Full convex hull on rimless lenses turned smooth ovals (`r7`) into flat-sided polygons whenever a hinge pin or nose pad stuck out; switching to **selective dent filling** (hull only where `gap ≥ 2.0 mm`, keeping the true curved rim elsewhere) + **Fourier descriptors (`K = 12`, cosine taper `6..12`)** kept curves smooth and natural while filling all real notches/dents.
+- Always check `mDark` + median rim width (`mean rimMed ≤ 1.60 mm`) for auto-rimless detection on the mat: all 10 rimless photos scored `0.00–1.50 mm` (`mDark ≤ 1759`), cleanly separated from all 24 regular frames (closest crystal-clear frame `103518` scored `1.75 mm`, all others `2.19–5.00 mm`).
 
 ## 7. Open problems (next work, in priority order)
 1. Clear frames still `toTap` (4/24): `103440` (v2, SAM leaks into hinge → `|w0 − w1| = 2.72 mm`), `103518` & `103355` (v2, SAM finds only 1 lens before 40 s timeout), `224532` (v3, `isOuter = 0.167`, SAM finds 1 lens). Also `222920` & `223950` (v3, weak single-lens `tracer` → missing `DBL` because `f.bridge` is null, plus lamp glare dent > 4 mm).
 2. `225205` DBL still `−2.63 mm` (`15.37` vs stamped `18`; physical nasal gap on mat ruler is ~16.5–17 mm, likely temple-stamp vs back-groove difference).
-3. Rimless (`docs/RIMLESS-PLAN.md` Sections 7–8):
-   - Done: v107 (A1 letterbox + thr 0.75) and v108 (P2 strict 2 mm / single-lens gate + P1 `snapRidge` bright-ridge DP → 6/10 auto, 4 `toTap`, MAE A `1.83`, B `0.67`, DBL `1.92` mm, 0 regressions).
-   - **Next rimless task:** bring the 4 `toTap` photos (`r5, r7, r9, r10`) back to automatic — **P2 mirror (left/right mirroring) + nose-pad horn removal** (also fixes remaining `+2 mm` nose-pad leak on `r1, r2, r3`).
+3. Rimless (`docs/RIMLESS-PLAN.md` Sections 7–9):
+   - Done: v107 (A1 letterbox + thr 0.75), v108 (P2 + P1 `snapRidge`), and **v109** (selective hull dent-fill + Fourier `K = 12` smooth + cleaner-lens mirror + Web Worker 4T with `#rimBar` progress + 3D `Rimless` lock + `autoRimless` on mat → **10/10 auto** even from default `Plastic`, MAE A `1.55`, B `0.80`, DBL `1.57` mm, **0/24** false positives on regular photos).
+   - **Next rimless polish (if needed after S23 Ultra shop testing):** test real shop photos & speed on Ihab's S23 Ultra; optionally recover `DBL` on single-lens price-tag frames (`r7, r9, r10`) and trim remaining `+2–3 mm` A on `r1, r3, r6, r7`.
 4. Speed: `224852` and `224205` currently take ~90 s on CPU WASM because they route to `tryAI`; worth optimizing separately without regressing `B`.

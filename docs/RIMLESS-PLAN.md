@@ -239,3 +239,40 @@ Implemented in strict order as approved by Claude, measured on the same 10 rimle
 ### Remaining visual observation (for Phase 2 next step)
 - Overlays (`r1, r2, r3, r4, r6, r8`) confirm the top, bottom, temporal, and glare regions are now clean and smooth (`r8` has zero dents).
 - The remaining `+2 mm` on `A` / `−2.5..−4.5 mm` on `DBL` in `r1, r2, r3` (and `+3.5` on `r6` where the black temple touches the right edge) happens because the opaque black nose-pad arm and its shadow directly cover the nasal glass rim at `~150°–185°`, so there is no bright glass line right behind the pad for a purely pixel-based ridge detector; meanwhile the silicone pad's outer rim still produces a bright edge. Adding an inward nasal bonus was tested (`rim_s2_p1b`: `A 1.50 / B 0.50 / DBL 1.58`) and rejected because it bit inward around bridge screws on `r4, r5, r8`. Cutting the silicone pad cleanly will likely need a **shape/convexity prior** (or bridging the `~140°–195°` nasal notch where the contour goes concave above the nose pad) rather than pixel ridge alone.
+
+## 9. Shape fidelity, Web Worker, Rimless 3D lock & Auto-Rimless (22 Dec 2026, v109)
+
+Following Ihab's new #1 priority (**shape fidelity first**, judged visually on overlay images saved outside the repo in `E:\PROJECTES\test-photos\rimless\overlay\{before,after,after2}\`):
+
+1. **Shape (`ai/rimless.js`):**
+   - **Selective dent filling (`fillRealDents`):** uses the convex hull **only** to bridge genuine inward dents (`gap ≥ 2.0 mm`, up to `16 mm`, such as nose-pad notches or crossing temples), preserving the true curved glass edge everywhere else (fixed the polygonal straight-chord artifact that full convex hull produced on `r7`).
+   - **Fourier descriptor smoothing (`fourierSmooth`, `K = 12` harmonics, cosine taper `6..12`, 360 arc-length-uniform points):** eliminates polygon facets and kinks while preserving ovals (`r1, r3, r7, r8`), rounded rectangles (`r2, r4, r5, r6, r9`), and geometric bevels (`r10`).
+   - **Cleaner-lens picker + mirror:** scores `L` and `R` by pre-hull dent depth + width excess and picks the cleaner lens (automatically mirrored by `applyLensOutline` when left lens wins).
+   - **Pass 2 crop fix (`index.html`):** uses `maskBox` (full frame) instead of 1-lens bbox when Pass 1 only finds 1 lens, recovering `r7` and `r10`.
+2. **Zero UI freeze (`ai/rimless-worker.js`, `sw.js`, `index.html`):**
+   - BiRefNet download, session compile, and inference now run inside a module **Web Worker** (`4` WASM threads via `COOP/COEP` on worker responses in `sw.js`) with Transferable buffers and automatic main-thread fallback.
+   - Live `#rimBar` progress bar under `#shNote`; skips unused `matFind`/`findFrames` when user is already in `Rimless` mode on the mat.
+3. **3D Rimless lock (`index.html`):**
+   - On rimless success, enforces `state.frame = 'rimless'`, `customRim = null`, and skips `measureRim` so the 3D view & tile always render as `Rimless` (never `Plastic`).
+4. **Auto-Rimless detection on the mat (`index.html`):**
+   - When `state.frame !== 'rimless'` (default `Plastic`), triggers BiRefNet automatically if `!frames.some(f => f.paired)` AND `mf.mDark ∈ (250..1800]` AND `mf.mLight < 1500` AND mean median rim `≤ 1.60 mm`. If BiRefNet succeeds → switches 3D to `Rimless`; if it fails → falls back cleanly to normal flow.
+
+### Per-photo results (v109, run in default `Plastic` mode without tapping Rimless)
+
+| photo | GT (`A/B/DBL`) | v108 (`ERR`) | v109 GOT (`ERR`) | 3D / Worker |
+|---|---|---|---|---|
+| r1 | 54 / 41 / 18 | `+2.0 / +1.0 / -4.5` | **56 / 40.5 / 16 (`+2.0 / -0.5 / -2.0`)** | `Rimless 56□16` · 4T |
+| r2 | 54 / 29 / 18 | `+2.0 / +1.5 / -1.0` | **54.5 / 29.5 / 18 (`+0.5 / +0.5 / 0.0`)** | `Rimless 54.5□18` · 4T |
+| r3 | 53 / 40 / 18 | `+2.0 / +0.5 / -2.5` | **55 / 39 / 16.5 (`+2.0 / -1.0 / -1.5`)** | `Rimless 55□16.5` · 4T |
+| r4 | 54 / 38 / 16 | `-1.0 / +1.0 / -1.5` | **53.5 / 38 / 14.5 (`-0.5 / 0.0 / -1.5`)** | `Rimless 53.5□14.5` · 4T |
+| r5 | 51 / 38 / 18 | `toTap` | **52.5 / 37 / 20 (`+1.5 / -1.0 / +2.0`)** | `Rimless 52.5□20` · 4T |
+| r6 | 50 / 38 / 18 | `+3.5 / 0.0 / +0.5` | **53 / 37.5 / 19 (`+3.0 / -0.5 / +1.0`)** | `Rimless 53□19` · 4T |
+| r7 | 48 / 43 / 18 | `toTap` | **51 / 45 / — (`+3.0 / +2.0 / 1 lens`)** | `Rimless 51□18` · 4T |
+| r8 | 50 / 36 / 18 | `-0.5 / 0.0 / +1.5` | **50 / 35.5 / 21 (`0.0 / -0.5 / +3.0`)** | `Rimless 50□21` · 4T |
+| r9 | 50 / 31 / 18 | `toTap` | **49 / 32 / — (`-1.0 / +1.0 / 1 lens`)** | `Rimless 49□18` · 4T |
+| r10 | 50 / 40 / 18 | `toTap` | **48 / 41 / — (`-2.0 / +1.0 / 1 lens`)** | `Rimless 48□18` · 4T |
+
+### Summary (v108 → v109)
+- **Rimless auto-detection:** **10/10** auto (`0 toTap`) even from default `Plastic` mode; all 10 overlays smooth and notch-free (`after2`), 3D locked to `Rimless`, Web Worker 4T + `#rimBar` verified.
+- **Rimless MAE:** **A `1.55 mm`** (`4/10 ≤ 1 mm`), **B `0.80 mm`** (`9/10 ≤ 1 mm`), **DBL `1.57 mm`** (`7` paired photos).
+- **24 regular photos verification:** **0/24 diffs vs v106** (`20/24` auto, `4 toTap`, **MAE A `0.71` / B `0.52` / DBL `0.62` mm**, `0/24` false positives on `autoRimless`).
