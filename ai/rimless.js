@@ -27,15 +27,30 @@ export function loadRimless(onProg){
   return loading;
 }
 
-// canvas + region (px) → Float32Array S×S, 0…1 (1 = object: lenses, bridge, temples)
+// canvas + region (px) → Float32Array S×S, 0…1 (1 = object: lenses, bridge, temples), letterboxed to keep aspect ratio
 export async function segment(canvas, roi){
   const { ort, sess } = await loadRimless();
+  const rw = Math.max(1, roi.x1 - roi.x0), rh = Math.max(1, roi.y1 - roi.y0), side = Math.max(rw, rh);
+  const dw = Math.max(1, Math.round(rw * S / side)), dh = Math.max(1, Math.round(rh * S / side));
+  const ox = Math.floor((S - dw) / 2), oy = Math.floor((S - dh) / 2);
   const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently:true });
-  g.imageSmoothingQuality = 'high'; g.drawImage(canvas, roi.x0, roi.y0, roi.x1 - roi.x0, roi.y1 - roi.y0, 0, 0, S, S);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(canvas, roi.x0, roi.y0, rw, rh, ox, oy, dw, dh);
+  // pad bars with the mean border colour of the ROI (dark-zone paper on the mat, or background off the mat)
+  if (ox > 0 || oy > 0){
+    const d0 = g.getImageData(ox, oy, dw, dh).data; let r = 0, gr = 0, b = 0, cnt = 0;
+    const add = (x, y) => { const i = (y * dw + x) * 4; r += d0[i]; gr += d0[i + 1]; b += d0[i + 2]; cnt++; };
+    for (let x = 0; x < dw; x += 4){ add(x, 0); add(x, dh - 1); }
+    for (let y = 0; y < dh; y += 4){ add(0, y); add(dw - 1, y); }
+    g.fillStyle = `rgb(${Math.round(r / cnt)},${Math.round(gr / cnt)},${Math.round(b / cnt)})`;
+    if (oy > 0){ g.fillRect(0, 0, S, oy); g.fillRect(0, oy + dh, S, S - oy - dh); }
+    if (ox > 0){ g.fillRect(0, 0, ox, S); g.fillRect(ox + dw, 0, S - ox - dw, S); }
+  }
   const d = g.getImageData(0, 0, S, S).data, N = S * S, x = new Float32Array(3 * N), M = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225];
   for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) x[k * N + i] = (d[i * 4 + k] / 255 - M[k]) / SD[k];
   const out = await sess.run({ input:new ort.Tensor('float32', x, [1, 3, S, S]) });
-  return { mask:out.mask.data, S };
+  const mask = out.mask.data; mask._pad = { ox, oy, dw, dh };
+  return { mask, S };
 }
 
 /* Mask → the two lens outlines.
@@ -48,14 +63,18 @@ export function lensesFromMask(mask, S, roi, sPx){
 }
 
 // bounding box (canvas px) of everything the model marked — used to zoom in for a second look
-export function maskBox(mask, S, roi){ let x0 = S, x1 = -1, y0 = S, y1 = -1;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (mask[y * S + x] > 0.5){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  if (x1 < 0) return null; const sx = (roi.x1 - roi.x0) / S, sy = (roi.y1 - roi.y0) / S;
-  return { x0:roi.x0 + x0 * sx, x1:roi.x0 + (x1 + 1) * sx, y0:roi.y0 + y0 * sy, y1:roi.y0 + (y1 + 1) * sy }; }
+export function maskBox(mask, S, roi){
+  const { ox, oy, dw, dh } = mask._pad || { ox:0, oy:0, dw:S, dh:S };
+  let x0 = S, x1 = -1, y0 = S, y1 = -1;
+  for (let y = oy; y < oy + dh; y++) for (let x = ox; x < ox + dw; x++) if (mask[y * S + x] > 0.5){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null; const sx = (roi.x1 - roi.x0) / dw, sy = (roi.y1 - roi.y0) / dh;
+  return { x0:roi.x0 + (x0 - ox) * sx, x1:roi.x0 + (x1 + 1 - ox) * sx, y0:roi.y0 + (y0 - oy) * sy, y1:roi.y0 + (y1 + 1 - oy) * sy }; }
 
 function lensesAt(mask, S, roi, sPx, rmm){
-  const sx = (roi.x1 - roi.x0) / S, sy = (roi.y1 - roi.y0) / S, N = S * S;
-  const B = new Uint8Array(N); for (let i = 0; i < N; i++) B[i] = mask[i] > 0.5 ? 1 : 0;
+  const { ox, oy, dw, dh } = mask._pad || { ox:0, oy:0, dw:S, dh:S };
+  const sx = (roi.x1 - roi.x0) / dw, sy = (roi.y1 - roi.y0) / dh, N = S * S;
+  const B = new Uint8Array(N);
+  for (let y = oy; y < oy + dh; y++) for (let x = ox; x < ox + dw; x++){ const i = y * S + x; if (mask[i] > 0.75) B[i] = 1; }
   const r = Math.max(1, Math.round(rmm * sPx / Math.max(sx, sy)));
   const pass = (A, rad, mx, horiz) => { const O = new Uint8Array(N);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++){ let v = mx ? 0 : 1;
@@ -90,9 +109,9 @@ function lensesAt(mask, S, roi, sPx, rmm){
         const i = y * S + x; if (!G[i]) { if (e - last > 3 * r) break; continue; } if (B[i]) last = e; }
       rad.push(last + 0.5); }
     const sm = win(win(win(win(rad, 6, true), 6, false), 24, false), 24, true), pts = [];
-    for (let a = 0; a < 360; a++){ const t = a / 180 * Math.PI; pts.push([roi.x0 + (c.cx + Math.cos(t) * sm[a]) * sx, roi.y0 + (c.cy - Math.sin(t) * sm[a]) * sy]); }
+    for (let a = 0; a < 360; a++){ const t = a / 180 * Math.PI; pts.push([roi.x0 + (c.cx + Math.cos(t) * sm[a] - ox) * sx, roi.y0 + (c.cy - Math.sin(t) * sm[a] - oy) * sy]); }
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-    return { pts, cx:roi.x0 + c.cx * sx, cy:roi.y0 + c.cy * sy, w:(Math.max(...xs) - Math.min(...xs)) / sPx, h:(Math.max(...ys) - Math.min(...ys)) / sPx,
+    return { pts, cx:roi.x0 + (c.cx - ox) * sx, cy:roi.y0 + (c.cy - oy) * sy, w:(Math.max(...xs) - Math.min(...xs)) / sPx, h:(Math.max(...ys) - Math.min(...ys)) / sPx,
       x0:Math.min(...xs), x1:Math.max(...xs) }; });
   let gap = null;
   if (lenses.length === 2){ const [L, Rr] = lenses.slice().sort((u, v) => u.cx - v.cx); gap = (Rr.x0 - L.x1) / sPx; }
