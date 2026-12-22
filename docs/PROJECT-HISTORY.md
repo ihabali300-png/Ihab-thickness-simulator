@@ -57,6 +57,11 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
   - **0 regressions** on any photo/metric ≤ 1 mm; `tracer` path untouched.
   - Biggest wins: `223114` (`+4.0/+2.0/−4.5` → `−0.5/+0.5/0.0`), `124513` (`+1.0/+3.5/+7.0` → `+0.5/+1.5/−1.0`), `124857` (`+1.0/+4.5/−3.5` → `0.0/+1.5/0.0`), `223303` (DBL `−2.5` → `−0.5`), `223739` (`toTap` → `+0.5/+1.0/−2.0`); `103440` safely rejected back to `toTap`.
 
+- **v105 (`8f42eef` — white-zone `isOuter > 0.05`, dark-zone unchanged `> 0.20`, + white-zone `innerFrom` pair width symmetry guard ≤ 2.0 mm):**
+  - Auto success **20/24** (`toTap`: 4). Mean error: **A 0.71 mm** (15/20 ≤ 1 mm), **B 0.52 mm** (17/20 ≤ 1 mm), **DBL 0.79 mm** (14/18 ≤ 1 mm).
+  - **0 regressions** (all 23 other photos identical). All 7/7 dark frames now within ≤ 0.94 mm on A and B.
+  - `225205`: A `+6.7 → +0.94 mm`, B `+2.1 → −0.33 mm`, DBL `−5.5 → −3.0 mm` (`stillOut = false`, `pairDiff = 1.2 mm`).
+
 ## 6. Lessons / things that went wrong before
 - Glare removal on the dark zone hurt the rim edge → removed (a0cc255).
 - Shadows on the light paper looked like rim → shadow-aware walk + half weight on dark zone.
@@ -66,10 +71,9 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - A confident wrong number must fall back to manual tap instead (e.g. `103440`: A +7 mm when right lens hugged the hinge, `|w0 − w1| = 2.72 mm`).
 - In `tryAI`, run `mf.innerFrom` **only** when `mf.isOuter(P0)` is true (not blindly for all `zoneAt === 1`), and skip `snapEdge` + the 0.5 mm shrink on fixed lenses — running `innerFrom` on already-inner masks caused ceiling-lamp glare dents (`223303` B jumped `+1.5 → +3.0`) and lost the groove offset.
 - Tightening `tryAI` pair width symmetry from `4.5 mm` to `2.0 mm` cleanly rejected `103440` (`2.72 mm`) while keeping all accurate AI pairs (`≤ 1.83 mm`).
+- `isOuter` must be zone-aware: on the white zone all healthy inner contours are `0.000` (so `> 0.05` catches outer-rim slips like `225205` where shadows suppress `b < 8`), whereas lowering the dark-zone threshold below `0.20` would falsely trigger `innerFrom` on `223739` (`0.10`) and `223303` (`0.15`).
 
 ## 7. Open problems (next work, in priority order)
-1. Clear frames still `toTap` (4/24): `103440` (v2, SAM leaks into hinge → `|w0 − w1| = 2.72 mm`), `103518` & `103355` (v2, SAM finds only 1 lens before 40 s timeout), `224532` (v3, `isOuter = 0.167`, SAM finds 1 lens). Also `222920` & `223950` (v3, weak single-lens `tracer` → missing `DBL` because `f.bridge` is null, plus lamp glare dent > 4 mm).
-2. Dark frame `225205` (v3): A +6.7, B +2.1, DBL −5.5 (tracer grabbed outer rim on white zone; `isOuter = 0.117` < 0.2 threshold).
-3. Dark frame `103604` (v2): DBL +2.8 (`dblMat` = 20.75 vs 18.0; `mf.gap` was 18.1).
-4. Rimless: tune `ai/rimless.js` on real rimless photos on the mat (Ihab to provide, with sizes).
-5. Not verified: BiRefNet speed/memory on the phone (estimated 4–8 s).
+1. **Next task — `dblFrom` on dark frames:** `225205` (v3, DBL **−3.0 mm**: `15.0` vs `18.0`, solid bridge gave 1 run `0.3..16.3 mm` minus `1.5 mm`) and `103604` (v2, DBL **+2.8 mm**: `dblMat = 20.75` vs `18.0`; `mf.gap` was `18.1`).
+2. Clear frames still `toTap` (4/24): `103440` (v2, SAM leaks into hinge → `|w0 − w1| = 2.72 mm`), `103518` & `103355` (v2, SAM finds only 1 lens before 40 s timeout), `224532` (v3, `isOuter = 0.167`, SAM finds 1 lens). Also `222920` & `223950` (v3, weak single-lens `tracer` → missing `DBL` because `f.bridge` is null, plus lamp glare dent > 4 mm).
+3. Rimless: execute agreed plan in `docs/RIMLESS-PLAN.md` Section 5 once Ihab approves and provides Phase 0 test photos + S23 Ultra timing/RAM check.
