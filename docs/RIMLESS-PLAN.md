@@ -160,3 +160,40 @@ Photos + true sizes: `E:\PROJECTES\test-photos\rimless\` (`sizes.csv`, outside t
 | r10 | +2.5 | — (1 lens) | +2.0 |
 MAE: **A 6.0 mm**, B 1.2 mm, DBL 3.7 mm (8 photos). 2/10 found only one lens.
 **Reading:** B is close; A is always too big and DBL too small → the lens outline leaks sideways (nasal pads / pad arms / endpiece clamps are merged into the lens), not up/down. This matches A1 (horizontal stretch) and the weak pair gate. Phase 1 should be judged first on A and DBL.
+
+## 7. Phase 1 results (22 Dec 2026, measured on the same 10 rimless photos)
+
+Note on baseline DBL: in baseline `r1` and `r3`, `res.gap` was `≤ 10 mm` so `applyLensOutline` did not set `state.DBL` (the `0.0` error was just `DEFAULTS.DBL = 18`). True baseline rimless DBL MAE on the 6 photos where rimless actually measured DBL (`r2, r4, r5, r6, r8, r9`) was **5.25 mm**; `r7` fell back to `tryAI` (`A -2.0 / B 0.0 / DBL +1.0` in 48 s).
+
+| photo | GT (`A/B/DBL`) | BASE (`dA/dB/dDBL`) | 1.1 A1 letterbox | 1.2 A1+P2 (not shipped) | 1.3 A1 + thr 0.75 (v107) |
+|---|---|---|---|---|---|
+| r1 | 54/41/18 | +8.0 / -2.0 / — (def 18) | +2.0 / +1.0 / -6.0 | +4.5 / +1.0 / -5.5 | **+2.0 / +1.0 / -5.5** |
+| r2 | 54/29/18 | +8.0 / +2.5 / -5.5 | +3.5 / +2.5 / -5.0 | +4.0 / +2.5 / -5.5 | **+3.0 / +2.5 / -5.0** |
+| r3 | 53/40/18 | +9.0 / -1.5 / — (def 18) | +4.5 / +0.0 / -5.0 | toTap | **+4.5 / +0.0 / -4.5** |
+| r4 | 54/38/16 | +3.5 / +2.0 / -4.0 | +2.5 / +1.0 / -4.0 | +2.5 / +1.0 / -4.0 | **+2.5 / +0.5 / -4.0** |
+| r5 | 51/38/18 | +5.0 / +1.5 / -4.5 | +2.5 / +0.5 / -3.0 | -0.5 / -1.0 / +4.0 (ai) | **+2.5 / +0.5 / -2.5** |
+| r6 | 50/38/18 | +8.5 / -0.5 / -6.0 | +4.0 / +1.0 / -3.0 | +4.0 / +1.0 / -3.0 | **+4.0 / +1.0 / -3.0** |
+| r7 | 48/43/18 | -2.0 / +0.0 / +1.0 (ai) | +4.0 / +3.0 / — | -2.0 / +0.0 / +1.0 (ai) | +4.0 / +3.0 / — |
+| r8 | 50/36/18 | +3.5 / -0.5 / -6.0 | +1.0 / +1.0 / -2.0 | +3.0 / +1.0 / -1.5 | **+1.0 / +0.5 / -1.5** |
+| r9 | 50/31/18 | +3.0 / +1.5 / -5.5 | +2.5 / +1.0 / -4.5 | -11.1 / -0.4 / — (tracer) | **+2.0 / +1.0 / -4.0** |
+| r10 | 50/40/18 | +2.5 / +1.5 / — | +0.5 / +1.0 / — | -3.0 / -1.0 / +2.5 (ai) | **+0.5 / +1.0 / —** |
+
+### Step-by-step summary
+- **1.1 A1 letterbox (shipped in v107):** Cut **A MAE in half** (`5.30 → 2.70 mm`, vs Phase 0 `6.0 mm`), **B MAE `1.35 → 1.20 mm`** (8/10 ≤ 1 mm, up from 3/10), and fixed the temporal hinge/endpiece leak completely in overlays.
+- **1.2 P2 2 mm gate + single-lens rule (reverted — blocked by 2 `index.html` interactions):**
+  1. When Pass 2 rejected an asymmetric pair at `f = 1.6`, `lensesFromMask` escalated to `f = 3.6` (`grow` dilated by 19 px, merging the nose pad back in → `r8` jumped `+1.0 → +3.0`), or `index.html:2789` kept coarser Pass 1 (`r1` jumped `+2.0 → +4.5`).
+  2. When `ai/rimless.js` returned `null`, `index.html:2799` fell through to classic `tracer` / `tryAI` instead of `toTap` — causing `r9` to emit a garbage `A = 38.9 (-11.1 mm)` from weak single-lens `tracer` and adding 45 s latency on `r5, r7, r10`.
+  - **Fix needed for P2 (requires 2 lines in `index.html`):** on `state.frame === 'rimless'` on the mat, do not keep Pass 1 if Pass 2 ran and rejected, and go straight to `toTap()` when BiRefNet rejects instead of falling through to classic `tracer`/`tryAI`.
+- **1.3 P3 threshold sweep (shipped `0.75` in v107):**
+  - `0.50`: A `2.70`, B `1.20`, DBL `4.06`
+  - **`0.75`**: **A `2.60`, B `1.10` (8/10 ≤ 1 mm), DBL `3.75`** (3.33 mm on the 6 baseline-measured photos vs 5.25 mm before; **0 regressions vs A1**).
+  - `0.90`: A `2.30`, DBL `3.75`, but fractured `r7` (`B -11.5`) → rejected.
+- **v107 impact on the 24 non-rimless photos:** zero (`ai/rimless.js` is only imported when `state.frame === 'rimless'`).
+
+### Next proposal for Claude (since A MAE = 2.60 mm > 2 mm, DBL MAE = 3.75 mm)
+Visual inspection of the `rim_a1` overlays (`r1`, `r8`, etc.) shows A1 already fixed the **temporal (hinge)** side. Almost the entire remaining error (+2–4 mm on `A`, −2.5 to −5.5 mm on `DBL`) comes from **one single artifact**: the **silicone nose pad** on the upper-nasal side (`~135–180°` on right lens, `~0–45°` on left lens), which BiRefNet merges into the lens mask while the real bare glass edge sits as a **razor-sharp bright thin line 2–5 mm inside the nose pad** (separated by dark mat paper/shadow).
+
+**Single proposed fix (P1 single-shot bright-ridge snap inside `ai/rimless.js`, zero `index.html` changes):**
+- In `segment()`, save a lightweight grayscale copy of the letterboxed `S × S` input (`mask._gray = Uint8Array(S*S)`).
+- In `lensesAt()`, after getting the rough BiRefNet outline `rad[a]`, search **inward** along each ray in a narrow band (`[rad[a] - 6 mm .. rad[a] + 1 mm]`, with DP smoothness across angles like `rimDP`) for the **thin bright glass-edge ridge** (bright line flanked by darker glass inside and darker mat/shadow gap outside) so the nasal contour snaps onto the true glass edge instead of wrapping around the nose pad.
+- Waiting for Claude's approval before implementing (and whether we should also include the 2-line `index.html` `toTap` fix for P2).
