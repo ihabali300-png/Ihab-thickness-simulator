@@ -47,9 +47,13 @@ export async function segment(canvas, roi){
     if (ox > 0){ g.fillRect(0, 0, ox, S); g.fillRect(ox + dw, 0, S - ox - dw, S); }
   }
   const d = g.getImageData(0, 0, S, S).data, N = S * S, x = new Float32Array(3 * N), M = [0.485, 0.456, 0.406], SD = [0.229, 0.224, 0.225];
-  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) x[k * N + i] = (d[i * 4 + k] / 255 - M[k]) / SD[k];
+  const gray = new Uint8Array(N);
+  for (let i = 0; i < N; i++){
+    gray[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+    for (let k = 0; k < 3; k++) x[k * N + i] = (d[i * 4 + k] / 255 - M[k]) / SD[k];
+  }
   const out = await sess.run({ input:new ort.Tensor('float32', x, [1, 3, S, S]) });
-  const mask = out.mask.data; mask._pad = { ox, oy, dw, dh };
+  const mask = out.mask.data; mask._pad = { ox, oy, dw, dh }; mask._gray = gray;
   return { mask, S };
 }
 
@@ -57,8 +61,11 @@ export async function segment(canvas, roi){
    Thin metal (temples, bridge, nose-pad arms) is removed with an opening ~1.6 mm wide; the lens outline itself is
    then read on the ORIGINAL mask (so corners stay sharp), inside the lens blob grown back by that radius.
    Returns { lenses:[{ pts (canvas px), cx, cy, w, h (mm) }], gap (mm, lens to lens) } or null. */
-export function lensesFromMask(mask, S, roi, sPx){
-  for (const f of [1.6, 2.6, 3.6]){ const r = lensesAt(mask, S, roi, sPx, f); if (r) return r; }   // stronger cut when a temple stays glued to a lens
+export function lensesFromMask(mask, S, roi, sPx, opts = {}){
+  for (const f of [1.6, 2.6, 3.6]){
+    const r = lensesAt(mask, S, roi, sPx, f, opts);
+    if (r) return r.bad ? null : r;   // pair found but failed symmetry gate → stop (don't escalate opening to bypass gate)
+  }
   return null;
 }
 
@@ -70,7 +77,7 @@ export function maskBox(mask, S, roi){
   if (x1 < 0) return null; const sx = (roi.x1 - roi.x0) / dw, sy = (roi.y1 - roi.y0) / dh;
   return { x0:roi.x0 + (x0 - ox) * sx, x1:roi.x0 + (x1 + 1 - ox) * sx, y0:roi.y0 + (y0 - oy) * sy, y1:roi.y0 + (y1 + 1 - oy) * sy }; }
 
-function lensesAt(mask, S, roi, sPx, rmm){
+function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
   const { ox, oy, dw, dh } = mask._pad || { ox:0, oy:0, dw:S, dh:S };
   const sx = (roi.x1 - roi.x0) / dw, sy = (roi.y1 - roi.y0) / dh, N = S * S;
   const B = new Uint8Array(N);
@@ -96,24 +103,97 @@ function lensesAt(mask, S, roi, sPx, rmm){
   let pair = null;
   for (const a of cand) for (const b of cand){ if (a === b || a.cx > b.cx) continue;
     const gap = (b.x0 - a.x1) * sx / sPx; if (gap < 5 || gap > 32) continue;
-    if (Math.abs(a.cy - b.cy) * sy / sPx > 10 || a.wm / b.wm < 0.85 || a.wm / b.wm > 1.18 || a.hm / b.hm < 0.85 || a.hm / b.hm > 1.18) continue;
+    if (Math.abs(a.cy - b.cy) * sy / sPx > (opts.mat ? 4 : 10) || a.wm / b.wm < 0.85 || a.wm / b.wm > 1.18 || a.hm / b.hm < 0.85 || a.hm / b.hm > 1.18) continue;
     const sc = a.n + b.n; if (!pair || sc > pair.sc) pair = { a, b, sc }; }
+  if (!pair && opts.mat) return null;   // P2: single lens on the mat → reject to manual tap
   const use = pair ? [pair.a, pair.b] : [cand.sort((u, v) => v.n - u.n)[0]];
   // the blob grown back by r (so the outline can reach the true corners, but not run up a temple)
   const grow = c => { const G = new Uint8Array(N); for (let i = 0; i < N; i++) if (lab[i] === c.id) G[i] = 1; return morph(G, r + 1, true); };
   // radius in 1° steps; then cut short outward bumps (an endpiece, a nose pad) and fill thin dips — a lens edge is smooth
   const win = (a, deg, mx) => { const h = deg >> 1; return a.map((_, i) => { let v = a[i]; for (let d = -h; d <= h; d++){ const u = a[(i + d + 360) % 360]; if (mx ? u > v : u < v) v = u; } return v; }); };
+  // P1: snap BiRefNet's rough outline onto the thin bright glass edge (cuts nasal nose-pad & temporal hinge leaks)
+  const gray = mask._gray, ppm = sPx / sx;
+  const gAt = (x, y) => {
+    if (!gray || x < ox || y < oy || x >= ox + dw - 1 || y >= oy + dh - 1) return 60;
+    const x0 = x | 0, y0 = y | 0, u = x - x0, v = y - y0, i0 = y0 * S + x0;
+    return gray[i0] * (1 - u) * (1 - v) + gray[i0 + 1] * u * (1 - v) + gray[i0 + S] * (1 - u) * v + gray[i0 + S + 1] * u * v;
+  };
+  const snapRidge = (cx, cy, r0) => {
+    if (!gray || !(ppm > 1)) return r0;
+    const dr = 0.25, loMM = -7.0, hiMM = 1.0, J = Math.round((hiMM - loMM) / dr) + 1;
+    const E = new Array(360);
+    for (let a = 0; a < 360; a++){
+      const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t);
+      const side = Math.abs(ux);   // 1 on nasal/temporal sides, 0 on top/bottom
+      const minOff = -(1.5 + 5.5 * side * side);   // search up to 7 mm inward on sides, 1.5 mm on top/bottom
+      const e = new Float32Array(J).fill(-1e6);
+      for (let j = 0; j < J; j++){
+        const off = loMM + j * dr;
+        if (off < minOff) continue;
+        const rad = r0[a] + off * ppm;
+        if (rad < 8 * ppm) continue;
+        // thin bright glass edge: brighter right at rad than both 1.5–2.4 mm inside AND 1.3–2.2 mm outside
+        const g0 = gAt(cx + ux * rad, cy + uy * rad);
+        const gm = gAt(cx + ux * (rad - 0.3 * ppm), cy + uy * (rad - 0.3 * ppm));
+        const gp = gAt(cx + ux * (rad + 0.3 * ppm), cy + uy * (rad + 0.3 * ppm));
+        // ignore saturated ceiling-lamp glare dots & specular metal glints (0 reward → DP glides smoothly past)
+        const glare = Math.max(g0, gm, gp, gAt(cx + ux * (rad - 0.8 * ppm), cy + uy * (rad - 0.8 * ppm)), gAt(cx + ux * (rad + 0.8 * ppm), cy + uy * (rad + 0.8 * ppm))) > 195;
+        let ridge = 0, step = 0;
+        if (!glare){
+          const on = (g0 + gm + gp) / 3;
+          const inn = (gAt(cx + ux * (rad - 1.5 * ppm), cy + uy * (rad - 1.5 * ppm)) + gAt(cx + ux * (rad - 2.4 * ppm), cy + uy * (rad - 2.4 * ppm))) / 2;
+          const outv = (gAt(cx + ux * (rad + 1.3 * ppm), cy + uy * (rad + 1.3 * ppm)) + gAt(cx + ux * (rad + 2.2 * ppm), cy + uy * (rad + 2.2 * ppm))) / 2;
+          ridge = Math.min(30, Math.max(0, Math.min(on - inn, on - outv)));
+          step = Math.min(25, Math.max(0, on - outv));
+        }
+        e[j] = ridge * 1.4 + step * 0.25 - Math.abs(off) * (side > 0.6 ? 0.45 : 1.4);
+      }
+      E[a] = e;
+    }
+    // DP on actual radius smoothness (not relative to bumpy r0, so smooth glass arc cuts cleanly behind nose pads)
+    const winK = 4;   // ±1.0 mm/deg max radial slope
+    let prev = E[0].slice(); const back = [];
+    for (let a = 1; a < 720; a++){
+      const aCur = a % 360, aPrev = (a - 1) % 360, dR0 = (r0[aCur] - r0[aPrev]) / ppm;
+      const e = E[aCur], cur = new Float32Array(J).fill(-1e9), bk = new Int16Array(J);
+      for (let j = 0; j < J; j++){
+        if (e[j] < -1e5) continue;
+        const kCenter = Math.round(j + dR0 / dr);
+        let kLo = Math.max(0, kCenter - winK), kHi = Math.min(J - 1, kCenter + winK);
+        if (kLo > kHi){ kLo = Math.max(0, j - winK); kHi = Math.min(J - 1, j + winK); }
+        let best = -1e9, bj = kLo;
+        for (let k2 = kLo; k2 <= kHi; k2++){
+          const drad = Math.abs(dR0 + (j - k2) * dr);
+          const pen = Math.max(0, drad - 0.35) * 6.0 + drad * 0.6;
+          const v = prev[k2] - pen;
+          if (v > best){ best = v; bj = k2; }
+        }
+        cur[j] = best + e[j]; bk[j] = bj;
+      }
+      back.push(bk); prev = cur;
+    }
+    let j = 0; for (let k2 = 1; k2 < J; k2++) if (prev[k2] > prev[j]) j = k2;
+    const path = new Array(720); path[719] = j;
+    for (let a = 719; a > 0; a--){ j = back[a - 1][j]; path[a - 1] = j; }
+    return Array.from({ length:360 }, (_, a) => r0[a] + (loMM + path[360 + a] * dr) * ppm);
+  };
   const lenses = use.map(c => { const G = grow(c), rad = [];
     for (let a = 0; a < 360; a++){ const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t); let last = 0;
       for (let e = 0; e < S; e += 0.5){ const x = Math.round(c.cx + ux * e), y = Math.round(c.cy + uy * e); if (x < 0 || y < 0 || x >= S || y >= S) break;
         const i = y * S + x; if (!G[i]) { if (e - last > 3 * r) break; continue; } if (B[i]) last = e; }
       rad.push(last + 0.5); }
-    const sm = win(win(win(win(rad, 6, true), 6, false), 24, false), 24, true), pts = [];
+    const sm0 = win(win(win(win(rad, 6, true), 6, false), 24, false), 24, true);
+    const sm = snapRidge(c.cx, c.cy, sm0), pts = [];
     for (let a = 0; a < 360; a++){ const t = a / 180 * Math.PI; pts.push([roi.x0 + (c.cx + Math.cos(t) * sm[a] - ox) * sx, roi.y0 + (c.cy - Math.sin(t) * sm[a] - oy) * sy]); }
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     return { pts, cx:roi.x0 + (c.cx - ox) * sx, cy:roi.y0 + (c.cy - oy) * sy, w:(Math.max(...xs) - Math.min(...xs)) / sPx, h:(Math.max(...ys) - Math.min(...ys)) / sPx,
       x0:Math.min(...xs), x1:Math.max(...xs) }; });
   let gap = null;
-  if (lenses.length === 2){ const [L, Rr] = lenses.slice().sort((u, v) => u.cx - v.cx); gap = (Rr.x0 - L.x1) / sPx; }
+  if (lenses.length === 2){
+    const [L, Rr] = lenses.slice().sort((u, v) => u.cx - v.cx);
+    // P2: strict symmetry gate on the mat (|wL−wR| ≤ 2 mm, |hL−hR| ≤ 2 mm, vertical offset ≤ 3 mm)
+    if (opts.mat && (Math.abs(L.w - Rr.w) > 2.0 || Math.abs(L.h - Rr.h) > 2.0 || Math.abs(L.cy - Rr.cy) / sPx > 3.0)) return { bad:true };
+    gap = (Rr.x0 - L.x1) / sPx;
+  }
   return { lenses, gap };
 }

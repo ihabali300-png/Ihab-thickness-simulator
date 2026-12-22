@@ -2786,7 +2786,8 @@ async function cardMeasure(file, pre){
         if ((res && res.lenses.length) || mb){ const m2 = 14 * sR, xs = res && res.lenses.length ? res.lenses.flatMap(l => [l.x0, l.x1]) : [mb.x0, mb.x1], ys = res && res.lenses.length ? res.lenses.flatMap(l => l.pts.map(p => p[1])) : [mb.y0, mb.y1];
           const r2 = { x0:Math.max(roi.x0, Math.min(...xs) - m2), x1:Math.min(roi.x1, Math.max(...xs) + m2), y0:Math.max(roi.y0, Math.min(...ys) - m2), y1:Math.min(roi.y1, Math.max(...ys) + m2) };
           if ((r2.x1 - r2.x0) * (r2.y1 - r2.y0) < 0.6 * (roi.x1 - roi.x0) * (roi.y1 - roi.y0)){ say('🔍 بقرّب على الفريم وبدقق الحواف…'); await tick();
-            const seg2 = await rm.segment(Rc, r2), res2 = rm.lensesFromMask(seg2.mask, seg2.S, r2, sR); if (res2 && (!res || res2.lenses.length >= res.lenses.length)) res = res2; } }
+            const seg2 = await rm.segment(Rc, r2), res2 = rm.lensesFromMask(seg2.mask, seg2.S, r2, sR, { mat:!!R.mat }); res = res2; }
+          else if (R.mat) res = rm.lensesFromMask(seg.mask, seg.S, roi, sR, { mat:true }); }
         if (!res) return false;
         const pick = res.lenses.slice().sort((a, b) => b.cx - a.cx)[0], k2 = W2 / Rc.width;
         lastPhoto = { img, c:[pick.cx * k2 / W2, pick.cy * k2 / H2], s:sPx };
@@ -2797,6 +2798,8 @@ async function cardMeasure(file, pre){
       }catch(e){ console.error(e); window.__rimlessErr = String(e && e.message || e); say('⚠️ موديل الرملس: ' + window.__rimlessErr.slice(0, 80)); await new Promise(r => setTimeout(r, 1500)); return false; }
     })();
     if (ok) return;
+    if (R.mat){ const whyT = '⚠️ عدسات الرملس مش واضحة كفاية أو غير متماثلة — المس داخل العدسة 👆 والمقاسات هتتحسب بالورقة';
+      say(whyT); renderShapes(); aiTapMode(); const am2 = document.getElementById('atMsg'); if (am2) am2.textContent = whyT; return; }
     say('⚠️ موديل الرملس ملقاش العدسات — بجرّب الطريقة العادية…'); await tick();
   }
   aiLoad(null);
@@ -4040,7 +4043,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 107;
+const APP_V = 108;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');
