@@ -61,6 +61,9 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
   - Auto success **20/24** (`toTap`: 4). Mean error: **A 0.71 mm** (15/20 ≤ 1 mm), **B 0.52 mm** (17/20 ≤ 1 mm), **DBL 0.79 mm** (14/18 ≤ 1 mm).
   - **0 regressions** (all 23 other photos identical). All 7/7 dark frames now within ≤ 0.94 mm on A and B.
   - `225205`: A `+6.7 → +0.94 mm`, B `+2.1 → −0.33 mm`, DBL `−5.5 → −3.0 mm` (`stillOut = false`, `pairDiff = 1.2 mm`).
+- **v106 (`7fd4d3c` — `dblFrom` symmetry check applied after routing gate + direct `Pn`/`Q0` geometric gap fallback):**
+  - Auto success **20/24** (`toTap`: 4). **A 0.71 mm** (15/20 ≤ 1 mm) & **B 0.52 mm** (17/20 ≤ 1 mm) — **100% identical to v105 on all 24 photos (same path & numbers)**; **DBL 0.79 → 0.62 mm** (14/18 → **15/18** ≤ 1 mm).
+  - **0 regressions**. Wins: `103604` DBL **`+2.75 → +0.23 mm`** (`18.23` vs `18.0`), `225205` DBL **`−3.00 → −2.63 mm`** (`15.37` vs `18.0`; physical inner nasal gap on mat ruler is ~16.5–17 mm).
 
 ## 6. Lessons / things that went wrong before
 - Glare removal on the dark zone hurt the rim edge → removed (a0cc255).
@@ -72,8 +75,10 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - In `tryAI`, run `mf.innerFrom` **only** when `mf.isOuter(P0)` is true (not blindly for all `zoneAt === 1`), and skip `snapEdge` + the 0.5 mm shrink on fixed lenses — running `innerFrom` on already-inner masks caused ceiling-lamp glare dents (`223303` B jumped `+1.5 → +3.0`) and lost the groove offset.
 - Tightening `tryAI` pair width symmetry from `4.5 mm` to `2.0 mm` cleanly rejected `103440` (`2.72 mm`) while keeping all accurate AI pairs (`≤ 1.83 mm`).
 - `isOuter` must be zone-aware: on the white zone all healthy inner contours are `0.000` (so `> 0.05` catches outer-rim slips like `225205` where shadows suppress `b < 8`), whereas lowering the dark-zone threshold below `0.20` would falsely trigger `innerFrom` on `223739` (`0.10`) and `223303` (`0.15`).
+- Keep DBL-source filtering **decoupled from path routing**: rejecting bogus `dblFrom` (`w2 = 0`) *before* the `D > 10` routing gate accidentally rerouted `224852` from `ai` (90 s, B `+0.5`) to `tracer` (8 s, B `+1.38`). Keeping `dblFrom` intact for the routing gate and checking `dblFrom.symOK` *after* the gate fixed `103604` & `225205` with zero A/B change anywhere.
 
 ## 7. Open problems (next work, in priority order)
-1. **Next task — `dblFrom` on dark frames:** `225205` (v3, DBL **−3.0 mm**: `15.0` vs `18.0`, solid bridge gave 1 run `0.3..16.3 mm` minus `1.5 mm`) and `103604` (v2, DBL **+2.8 mm**: `dblMat = 20.75` vs `18.0`; `mf.gap` was `18.1`).
-2. Clear frames still `toTap` (4/24): `103440` (v2, SAM leaks into hinge → `|w0 − w1| = 2.72 mm`), `103518` & `103355` (v2, SAM finds only 1 lens before 40 s timeout), `224532` (v3, `isOuter = 0.167`, SAM finds 1 lens). Also `222920` & `223950` (v3, weak single-lens `tracer` → missing `DBL` because `f.bridge` is null, plus lamp glare dent > 4 mm).
+1. Clear frames still `toTap` (4/24): `103440` (v2, SAM leaks into hinge → `|w0 − w1| = 2.72 mm`), `103518` & `103355` (v2, SAM finds only 1 lens before 40 s timeout), `224532` (v3, `isOuter = 0.167`, SAM finds 1 lens). Also `222920` & `223950` (v3, weak single-lens `tracer` → missing `DBL` because `f.bridge` is null, plus lamp glare dent > 4 mm).
+2. `225205` DBL still `−2.63 mm` (`15.37` vs stamped `18`; physical nasal gap on mat ruler is ~16.5–17 mm, likely temple-stamp vs back-groove difference).
 3. Rimless: execute agreed plan in `docs/RIMLESS-PLAN.md` Section 5 once Ihab approves and provides Phase 0 test photos + S23 Ultra timing/RAM check.
+4. Speed: `224852` and `224205` currently take ~90 s on CPU WASM because they route to `tryAI`; worth optimizing separately without regressing `B`.
