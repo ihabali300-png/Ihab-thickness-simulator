@@ -15,6 +15,8 @@ What "done" looks like:
 4. **Fast on the phone:** a result in a few seconds on Ihab's Samsung S23 Ultra inside the store, one-handed (right hand).
 5. **Convincing:** the 3D thickness view helps the customer see the difference between lens indexes and designs, so Ihab can recommend the right lens and sell it with confidence.
 
+**Ihab's priority (22 Dec 2026): the SHAPE comes first.** The 3D lens must look like the photographed lens (outline overlay on the photo must follow the real edge, no notches, no polygon look). A 1–2 mm size error is acceptable; a wrong shape is not. Judge every shape change with an overlay image on the test photos, not only with A/B/DBL numbers.
+
 Every change must move one of these 5 points forward without pushing another one back. Measure on all test photos before and after (see `docs/PROJECT-HISTORY.md` section 4).
 
 ## Who does what
