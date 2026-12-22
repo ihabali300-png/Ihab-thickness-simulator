@@ -197,3 +197,45 @@ Visual inspection of the `rim_a1` overlays (`r1`, `r8`, etc.) shows A1 already f
 - In `segment()`, save a lightweight grayscale copy of the letterboxed `S × S` input (`mask._gray = Uint8Array(S*S)`).
 - In `lensesAt()`, after getting the rough BiRefNet outline `rad[a]`, search **inward** along each ray in a narrow band (`[rad[a] - 6 mm .. rad[a] + 1 mm]`, with DP smoothness across angles like `rimDP`) for the **thin bright glass-edge ridge** (bright line flanked by darker glass inside and darker mat/shadow gap outside) so the nasal contour snaps onto the true glass edge instead of wrapping around the nose pad.
 - Waiting for Claude's approval before implementing (and whether we should also include the 2-line `index.html` `toTap` fix for P2).
+
+## 8. Phase 1.5 / Phase 2 results: P2 strict gate + P1 bright-ridge snap (22 Dec 2026, v108)
+
+Implemented in strict order as approved by Claude, measured on the same 10 rimless photos (`r1..r10`, dark zone, mat v3):
+
+1. **Step 1 — P2 (`ai/rimless.js` + 4 lines strictly inside `if (state.frame === 'rimless')` in `index.html`):**
+   - Single lens on the mat (`!pair && opts.mat`) → `null`.
+   - Pair symmetry gate on the mat: `|wL − wR| > 2.0 mm || |hL − hR| > 2.0 mm || |cyL − cyR| > 3.0 mm` → returns `{ bad: true }` so `lensesFromMask` stops immediately instead of escalating opening radius `1.6 → 3.6`.
+   - In `index.html` (`state.frame === 'rimless'` only): Pass 1 runs un-gated to find the tight crop `r2`; Pass 2 runs with `{ mat: !!R.mat }` and does not fall back to Pass 1 if rejected; if `!ok && R.mat`, goes straight to `aiTapMode()` (`toTap`) without touching classic `tracer`/`tryAI`.
+   - **Result of P2 alone (not pushed standalone):** `ok = 3/10`, `toTap = 7/10` (`r1, r2, r5, r7, r8, r9, r10` rejected because BiRefNet's raw masks still had asymmetric nose-pad leaks > 2 mm on 5 frames). Only `r3, r4, r6` passed (`A MAE 3.67`, `B 0.50`, `DBL 3.83`).
+2. **Step 2 — P1 bright-ridge snap (`snapRidge` in `ai/rimless.js`, shipped together with P2 as v108):**
+   - `segment()` caches the letterboxed grayscale (`mask._gray`).
+   - `lensesAt()` runs a 360° circular DP (`snapRidge`, `dr = 0.25 mm`, search `[-7.0..+1.0 mm]` weighted by `side = |cos θ|`) to snap BiRefNet's rough outline onto the thin bright glass edge.
+   - Glare filter ignores saturated ceiling-lamp dots / metal glints (`gray > 195` → 0 reward so the DP glides smoothly across them) and caps `ridge` at `30`.
+   - DP transitions optimize **actual radius smoothness** (`kCenter` follows `r0[a] − r0[a−1]`) rather than offset smoothness, so the snapped curve does not copy sharp kinks from BiRefNet's mask.
+
+### Per-photo results (all 10 rimless photos, `A / B / DBL` in mm)
+
+| photo | GT (`A/B/DBL`) | v107 GOT (`ERR`) | Step 1: P2 only GOT (`ERR`) | Step 2: P2+P1 v108 GOT (`ERR`) |
+|---|---|---|---|---|
+| r1 | 54 / 41 / 18 | 56 / 42 / 12.5 (`+2.0 / +1.0 / -5.5`) | toTap | **56 / 42 / 13.5 (`+2.0 / +1.0 / -4.5`)** |
+| r2 | 54 / 29 / 18 | 57 / 31.5 / 13 (`+3.0 / +2.5 / -5.0`) | toTap | **56 / 30.5 / 17 (`+2.0 / +1.5 / -1.0`)** |
+| r3 | 53 / 40 / 18 | 57.5 / 40 / 13.5 (`+4.5 / 0.0 / -4.5`) | 57.5 / 40 / 13.5 (`+4.5 / 0.0 / -4.5`) | **55 / 40.5 / 15.5 (`+2.0 / +0.5 / -2.5`)** |
+| r4 | 54 / 38 / 16 | 56.5 / 38.5 / 12 (`+2.5 / +0.5 / -4.0`) | 56.5 / 38.5 / 12 (`+2.5 / +0.5 / -4.0`) | **53 / 39 / 14.5 (`-1.0 / +1.0 / -1.5`)** |
+| r5 | 51 / 38 / 18 | 53.5 / 38.5 / 15.5 (`+2.5 / +0.5 / -2.5`) | toTap | **toTap** (asymmetric > 2 mm) |
+| r6 | 50 / 38 / 18 | 54 / 39 / 15 (`+4.0 / +1.0 / -3.0`) | 54 / 39 / 15 (`+4.0 / +1.0 / -3.0`) | **53.5 / 38 / 18.5 (`+3.5 / 0.0 / +0.5`)** |
+| r7 | 48 / 43 / 18 | 52 / 46 / — (`+4.0 / +3.0 / 1 lens`) | toTap | **toTap** (1 lens) |
+| r8 | 50 / 36 / 18 | 51 / 36.5 / 16.5 (`+1.0 / +0.5 / -1.5`) | toTap | **49.5 / 36 / 19.5 (`-0.5 / 0.0 / +1.5`)** |
+| r9 | 50 / 31 / 18 | 52 / 32 / 14 (`+2.0 / +1.0 / -4.0`) | toTap | **toTap** (asymmetric > 2 mm) |
+| r10 | 50 / 40 / 18 | 50.5 / 41 / — (`+0.5 / +1.0 / 1 lens`) | toTap | **toTap** (1 lens) |
+
+### Summary (v107 → v108)
+- **Auto / Manual:** `10/10` (with 2 single-lens fakes) → **`6/10` auto, `4/10` honest `toTap`** (`r7, r10` single-lens + `r5, r9` asymmetric > 2 mm).
+- **A MAE:** `2.60 mm` (Claude's v107 run `3.20 mm`) → **`1.83 mm`** (`2/6 ≤ 1 mm`: `r4 -1.0`, `r8 -0.5`; `r1, r2, r3` all at `+2.0`).
+- **B MAE:** `1.10 mm` → **`0.67 mm`** (`5/6 ≤ 1 mm`, max `1.5 mm` on `r2`).
+- **DBL MAE:** `3.75 mm` → **`1.92 mm`** (nearly cut in half; `r2 -1.0`, `r6 +0.5`, `r4 -1.5`, `r8 +1.5`).
+- **Regressions on `≤ 1 mm` photos:** **0** (excluding `r10` single-lens intentionally sent to `toTap` by P2; `r8` improved in `A` `+1.0 → -0.5` and `B` `+0.5 → 0.0`, equal in `DBL` `1.5`, with a completely smooth glare-free overlay).
+- **Impact on the 24 non-rimless photos:** zero (`index.html` diff is strictly 4 lines inside `if (state.frame === 'rimless')`).
+
+### Remaining visual observation (for Phase 2 next step)
+- Overlays (`r1, r2, r3, r4, r6, r8`) confirm the top, bottom, temporal, and glare regions are now clean and smooth (`r8` has zero dents).
+- The remaining `+2 mm` on `A` / `−2.5..−4.5 mm` on `DBL` in `r1, r2, r3` (and `+3.5` on `r6` where the black temple touches the right edge) happens because the opaque black nose-pad arm and its shadow directly cover the nasal glass rim at `~150°–185°`, so there is no bright glass line right behind the pad for a purely pixel-based ridge detector; meanwhile the silicone pad's outer rim still produces a bright edge. Adding an inward nasal bonus was tested (`rim_s2_p1b`: `A 1.50 / B 0.50 / DBL 1.58`) and rejected because it bit inward around bridge screws on `r4, r5, r8`. Cutting the silicone pad cleanly will likely need a **shape/convexity prior** (or bridging the `~140°–195°` nasal notch where the contour goes concave above the nose pad) rather than pixel ridge alone.

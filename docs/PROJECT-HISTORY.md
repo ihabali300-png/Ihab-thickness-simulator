@@ -80,5 +80,7 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 ## 7. Open problems (next work, in priority order)
 1. Clear frames still `toTap` (4/24): `103440` (v2, SAM leaks into hinge → `|w0 − w1| = 2.72 mm`), `103518` & `103355` (v2, SAM finds only 1 lens before 40 s timeout), `224532` (v3, `isOuter = 0.167`, SAM finds 1 lens). Also `222920` & `223950` (v3, weak single-lens `tracer` → missing `DBL` because `f.bridge` is null, plus lamp glare dent > 4 mm).
 2. `225205` DBL still `−2.63 mm` (`15.37` vs stamped `18`; physical nasal gap on mat ruler is ~16.5–17 mm, likely temple-stamp vs back-groove difference).
-3. Rimless: execute agreed plan in `docs/RIMLESS-PLAN.md` Section 5 once Ihab approves and provides Phase 0 test photos + S23 Ultra timing/RAM check.
+3. Rimless (`docs/RIMLESS-PLAN.md` Sections 7–8):
+   - Done: v107 (A1 letterbox + thr 0.75) and v108 (P2 strict 2 mm / single-lens gate + P1 `snapRidge` bright-ridge DP → 6/10 auto, 4 `toTap`, MAE A `1.83`, B `0.67`, DBL `1.92` mm, 0 regressions).
+   - **Next rimless task:** bring the 4 `toTap` photos (`r5, r7, r9, r10`) back to automatic — **P2 mirror (left/right mirroring) + nose-pad horn removal** (also fixes remaining `+2 mm` nose-pad leak on `r1, r2, r3`).
 4. Speed: `224852` and `224205` currently take ~90 s on CPU WASM because they route to `tryAI`; worth optimizing separately without regressing `B`.
