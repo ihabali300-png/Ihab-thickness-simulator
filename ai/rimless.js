@@ -157,7 +157,7 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
   let pair = null;
   for (const a of cand) for (const b of cand){ if (a === b || a.cx > b.cx) continue;
     const gap = (b.x0 - a.x1) * sx / sPx; if (gap < 5 || gap > 32) continue;
-    if (Math.abs(a.cy - b.cy) * sy / sPx > (opts.mat ? 4 : 10) || a.wm / b.wm < 0.85 || a.wm / b.wm > 1.18 || a.hm / b.hm < 0.85 || a.hm / b.hm > 1.18) continue;
+    if (Math.abs(a.cy - b.cy) * sy / sPx > (opts.mat ? 10 : 14) || a.wm / b.wm < 0.85 || a.wm / b.wm > 1.18 || a.hm / b.hm < 0.85 || a.hm / b.hm > 1.18) continue;
     const sc = a.n + b.n; if (!pair || sc > pair.sc) pair = { a, b, sc }; }
   const use = pair ? [pair.a, pair.b] : [cand.sort((u, v) => v.n - u.n)[0]];
   // the blob grown back by r (so the outline can reach the true corners, but not run up a temple)
@@ -314,9 +314,10 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
   };
   // Detect occluded nasal angles (metal pad arm, silicone pad, bridge mount/screws) and reconstruct smoothly OUTWARD
   // using a superellipse fitted to the clean unoccluded boundary (top, bottom, temporal, nasal shoulders).
-  const repairNasalOcclusion = (cx, cy, sm, r0, bgMed, nasalAng) => {
+  const repairNasalOcclusion = (cx, cy, sm, r0, bgMed, nasalAng, upsideDown = true) => {
     const p = ppm || 1;
     const angD = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    const onBridgeHalf = t => upsideDown ? Math.sin(t) <= 0.15 : Math.sin(t) >= -0.15;
     const occ = new Uint8Array(360), brightPad = new Uint8Array(360);
     let maxInPull = 0, brightPadCnt = 0;
     const pinXs = [], pinXsAll = [];
@@ -349,7 +350,7 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
           if (bestC > 55 && bestR > 0){
             const pxVal = Math.abs(Math.cos(t) * bestR);
             pinXsAll.push(pxVal);
-            if (Math.sin(t) <= 0.15) pinXs.push(pxVal);
+            if (onBridgeHalf(t)) pinXs.push(pxVal);
           }
         }
         const inPull = r0[a] - sm[a];
@@ -469,7 +470,7 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
         if (pinX !== null && Math.abs(ux) > 0.80){
           const rMaxPin = (pinX + 3.0 * p) / Math.abs(ux);
           rRep = Math.min(rMaxPin, rRep);
-          if (Math.abs(ux) > 0.93 && Math.sin(ta) <= 0.15 && !brightPad[a]){
+          if (Math.abs(ux) > 0.93 && onBridgeHalf(ta) && !brightPad[a]){
             const rMinPin = (pinX + 1.0 * p) / Math.abs(ux);
             rRep = Math.max(rMinPin, rRep);
           }
@@ -482,16 +483,133 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
     }
     return { rad:out, occ:occ2, occFrac:occCnt / 112 };
   };
-  const rawLenses = use.map((c, idx) => { const G = grow(c), rad = [];
+  // Detect which side is nasal for a single lens using mat centerline + physical cues (ignoring bright white price tags!)
+  const detectSingleNasal = (c, sm0, bgMed) => {
+    const cxFull = roi.x0 + (c.cx - ox) * sx;
+    const midX = opts.matW ? opts.matW * 0.5 : (roi.x0 + roi.x1) * 0.5;
+    // On the printed measuring mat the user centers the bridge on the '+' line (0.50 * matW, never 0.45):
+    // if a single lens sits clearly (> 12 mm) left or right of center, the bridge is guaranteed toward midX (immune to white price tags on the temple!)
+    if (opts.matW && Math.abs(cxFull - midX) > 12 * sPx) return cxFull < midX ? 0 : 180;
+    const p = ppm || 1, hPx = (c.y1 - c.y0 + 1);
+    const sideScore = sgn => {
+      const edgeX = sgn > 0 ? c.x1 : c.x0;
+      let maskMass = 0, padCnt = 0, bridgeSig = 0, tagPenalty = 0;
+      const xa = Math.max(0, Math.min(S - 1, Math.round(edgeX + sgn * 6 * p)));
+      const xb = Math.max(0, Math.min(S - 1, Math.round(edgeX + sgn * 36 * p)));
+      const xLo = Math.min(xa, xb), xHi = Math.max(xa, xb);
+      const yLo = Math.max(0, Math.round(c.cy - 0.48 * hPx)), yHi = Math.min(S - 1, Math.round(c.cy + 0.48 * hPx));
+      for (let y = yLo; y <= yHi; y += 2) for (let x = xLo; x <= xHi; x += 2) if (B[y * S + x]) maskMass++;
+      if (gray && p > 1){
+        for (let dy = -0.40 * hPx; dy <= 0.40 * hPx; dy += 1.2 * p){
+          for (let off = -1; off <= 6; off += 1.2){
+            const v = gAt(edgeX + sgn * off * p, c.cy + dy);
+            if (v > bgMed + 45 && v < 190) padCnt++;
+          }
+          for (let off = 3; off <= 14; off += 1.5){
+            const v = gAt(edgeX + sgn * off * p, c.cy + dy);
+            if (v > 195) tagPenalty++;   // bright white paper/plastic price tag on temporal arm
+            else if (Math.abs(v - bgMed) > 26) bridgeSig++;
+          }
+        }
+      }
+      return maskMass * 0.2 + padCnt * 2.5 + bridgeSig * 0.8 - tagPenalty * 3.0;
+    };
+    const sRight = sideScore(1), sLeft = sideScore(-1);
+    if (Math.abs(sRight - sLeft) > 12) return sRight > sLeft ? 0 : 180;
+    return cxFull < midX ? 0 : 180;
+  };
+  // Detect whether the rimless frame was placed upside-down on the mat (brow/bridge in lower half, nose pads pointing up)
+  const detectUpsideDown = entries => {
+    if (!gray || !(ppm > 1)) return false;
+    const p = ppm;
+    let sumDy = 0, wSum = 0;
+    for (const { c, nasalAng, bgMed } of entries){
+      const sgnN = nasalAng === 0 ? 1 : -1, hPx = (c.y1 - c.y0 + 1);
+      const edgeN = sgnN > 0 ? c.x1 : c.x0, edgeT = sgnN > 0 ? c.x0 : c.x1;
+      // Bridge wire strip 4..12 mm outside the nasal edge (past the silicone pad, right on the metal bridge arch — never has a price tag!)
+      // Use the strip's own median (mat background, NOT interior bgMed which can be dark on tinted sunglass lenses like r10!)
+      const bgVals = [];
+      for (let dy = -0.44 * hPx; dy <= 0.44 * hPx; dy += 2.0 * p) for (let off = 4; off <= 12; off += 2.0) bgVals.push(gAt(edgeN + sgnN * off * p, c.cy + dy));
+      bgVals.sort((u, v) => u - v);
+      const stripMed = bgVals.length ? bgVals[bgVals.length >> 1] : bgMed;
+      let bWy = 0, bW = 0, padWy = 0, padW = 0;
+      for (let dy = -0.44 * hPx; dy <= 0.44 * hPx; dy += 1.0 * p){
+        const y = c.cy + dy;
+        for (let off = 4; off <= 12; off += 1.2){
+          const x = edgeN + sgnN * off * p;
+          const v = gAt(x, y), vt = gAt(x, y - 0.8 * p), vb = gAt(x, y + 0.8 * p);
+          if (v > 195) continue;
+          const sig = Math.max(0, Math.abs(v - stripMed) - 20) + Math.max(0, Math.abs(vt - vb) - 18);
+          if (sig > 0){ bWy += dy * sig; bW += sig; }
+        }
+        // Silicone nose pad sits right on/outside the nasal edge (-1..+4 mm) and is moderately bright (not saturated glare)
+        for (let off = -1; off <= 4; off += 1.0){
+          const v = gAt(edgeN + sgnN * off * p, y);
+          if (v > stripMed + 38 && v < 195){ const w = v - (stripMed + 38); padWy += dy * w; padW += w; }
+        }
+      }
+      if (bW > 40){
+        sumDy += (bWy / bW) / hPx * 1.8; wSum += 1.8;
+        // Nose pad hangs toward the cheek (opposite side of bridge): if pad is above bridge (padY < bridgeY) → upside-down!
+        if (padW > 30){
+          const padRel = ((bWy / bW) - (padWy / padW)) / hPx;
+          sumDy += padRel * 1.4; wSum += 1.4;
+        }
+      } else {
+        // Fallback to temporal mount strip ONLY when bridge strip has no signal (avoid price tags on temple!)
+        let tWy = 0, tW = 0;
+        for (let dy = -0.40 * hPx; dy <= 0.40 * hPx; dy += 1.0 * p){
+          const y = c.cy + dy;
+          for (let off = 2; off <= 9; off += 1.2){
+            const x = edgeT - sgnN * off * p;
+            const v = gAt(x, y), vt = gAt(x, y - 0.8 * p), vb = gAt(x, y + 0.8 * p);
+            if (v > 185) continue;
+            const sig = Math.max(0, Math.abs(v - bgMed) - 22) + Math.max(0, Math.abs(vt - vb) - 20);
+            if (sig > 0){ tWy += dy * sig; tW += sig; }
+          }
+        }
+        if (tW > 50){ sumDy += (tWy / tW) / hPx * 0.8; wSum += 0.8; }
+      }
+    }
+    return wSum > 0 ? (sumDy / wSum) > 0.04 : false;
+  };
+  // Minimum-area bounding rectangle angle (in radians, [-pi/4..pi/4], longer side = horizontal) for single-lens leveling
+  const minAreaRect = pts => {
+    const H = hull2D(pts);
+    if (H.length < 3) return { ang:0, asp:1 };
+    let bestA = 1e18, bestAng = 0, bestAsp = 1;
+    for (let i = 0; i < H.length; i++){
+      const p0 = H[i], p1 = H[(i + 1) % H.length];
+      let ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+      const cs = Math.cos(-ang), sn = Math.sin(-ang);
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const q of H){ const u = q[0] * cs - q[1] * sn, v = q[0] * sn + q[1] * cs; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
+      let w = x1 - x0, h = y1 - y0;
+      const area = w * h;
+      if (area < bestA){
+        bestA = area;
+        if (h > w){ ang += Math.PI / 2; const tmp = w; w = h; h = tmp; }
+        while (ang > Math.PI / 2) ang -= Math.PI;
+        while (ang <= -Math.PI / 2) ang += Math.PI;
+        bestAng = ang; bestAsp = w / Math.max(1e-6, h);
+      }
+    }
+    return { ang:bestAng, asp:bestAsp };
+  };
+  const preLenses = use.map((c, idx) => { const G = grow(c), rad = [];
     for (let a = 0; a < 360; a++){ const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t); let last = 0;
       for (let e = 0; e < S; e += 0.5){ const x = Math.round(c.cx + ux * e), y = Math.round(c.cy + uy * e); if (x < 0 || y < 0 || x >= S || y >= S) break;
         const i = y * S + x; if (!G[i]) { if (e - last > 3 * r) break; continue; } if (B[i]) last = e; }
       rad.push(last + 0.5); }
     const sm0 = win(win(win(win(rad, 6, true), 6, false), 24, false), 24, true);
-    const nasalAng = use.length === 2 ? (idx === 0 ? 0 : 180) : (c.cx < ox + dw / 2 ? 0 : 180);
     const bgMed = interiorMed(c.cx, c.cy, sm0);
+    const nasalAng = use.length === 2 ? (idx === 0 ? 0 : 180) : detectSingleNasal(c, sm0, bgMed);
+    return { c, sm0, bgMed, nasalAng };
+  });
+  const upsideDown = detectUpsideDown(preLenses);
+  const rawLenses = preLenses.map(({ c, sm0, bgMed, nasalAng }) => {
     const smSnap = snapRidge(c.cx, c.cy, sm0, bgMed, nasalAng);
-    const rep = repairNasalOcclusion(c.cx, c.cy, smSnap, sm0, bgMed, nasalAng);
+    const rep = repairNasalOcclusion(c.cx, c.cy, smSnap, sm0, bgMed, nasalAng, upsideDown);
     return { c, nasalAng, smSnap, rad:rep.rad, occ:rep.occ, occFrac:rep.occFrac };
   });
   // Symmetry fusion between L and R: if one lens's nasal side was occluded/pinched while the other mirrored lens was cleaner, blend outward
@@ -514,7 +632,7 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
     fuseSide(L0, { rad:rRcopy, occ:R0.occ });
     fuseSide(R0, { rad:rLcopy, occ:L0.occ });
   }
-  const lenses = rawLenses.map(({ c, rad:sm, occFrac }) => {
+  const lenses = rawLenses.map(({ c, nasalAng, rad:sm, occFrac }) => {
     const rawPts = Array.from({ length:360 }, (_, a) => { const t = a / 180 * Math.PI; return [c.cx + Math.cos(t) * sm[a], c.cy - Math.sin(t) * sm[a]]; });
     // measure inward dents BEFORE dent-fill (used to pick the cleaner lens between L and R)
     const Hh = hull2D(rawPts);
@@ -530,21 +648,45 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
     const pts = cleanS.map(([x, y]) => [roi.x0 + (x - ox) * sx, roi.y0 + (y - oy) * sy]);
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     return { pts, cx:roi.x0 + (c.cx - ox) * sx, cy:roi.y0 + (c.cy - oy) * sy, w:(Math.max(...xs) - Math.min(...xs)) / sPx, h:(Math.max(...ys) - Math.min(...ys)) / sPx,
-      x0:Math.min(...xs), x1:Math.max(...xs), fill:c.fill, dentMax, dentMean:dentSum / 360, occFrac }; });
+      x0:Math.min(...xs), x1:Math.max(...xs), fill:c.fill, dentMax, dentMean:dentSum / 360, occFrac, nasalAng, mirror:nasalAng === 0, upsideDown }; });
+  // Frame horizontal-axis de-rotation angle (radians, clockwise in image-Y-down coords)
+  let rot = 0;
+  if (lenses.length === 2){
+    const [L, Rr] = lenses.slice().sort((u, v) => u.cx - v.cx);
+    const a2 = Math.atan2(Rr.cy - L.cy, Rr.cx - L.cx);
+    if (Math.abs(a2) <= 15 * Math.PI / 180) rot = a2;
+  } else if (lenses.length === 1){
+    const l = lenses[0], mr = minAreaRect(l.pts);
+    // Only auto-level single lenses that have clear rectangular/elongated geometry (never round ovals or asymmetric teardrops)
+    if (mr.asp >= 1.22 && l.fill >= 0.78 && Math.abs(mr.ang) <= 12 * Math.PI / 180) rot = mr.ang;
+  }
+  // Compute boxing A, B, DBL AFTER de-rotating to the frame horizontal axis!
+  const csR = Math.cos(-rot), snR = Math.sin(-rot);
+  const pivX = lenses.length === 2 ? (lenses[0].cx + lenses[1].cx) / 2 : lenses[0].cx;
+  const pivY = lenses.length === 2 ? (lenses[0].cy + lenses[1].cy) / 2 : lenses[0].cy;
+  for (const l of lenses){
+    const rPts = l.pts.map(([x, y]) => { const dx = x - pivX, dy = y - pivY; return [pivX + dx * csR - dy * snR, pivY + dx * snR + dy * csR]; });
+    const xs = rPts.map(p => p[0]), ys = rPts.map(p => p[1]);
+    l.w = (Math.max(...xs) - Math.min(...xs)) / sPx;
+    l.h = (Math.max(...ys) - Math.min(...ys)) / sPx;
+    l.x0Lvl = Math.min(...xs); l.x1Lvl = Math.max(...xs);
+    l.rot = rot;
+  }
   let gap = null, pick = lenses[0];
   if (lenses.length === 2){
     const [L, Rr] = lenses.slice().sort((u, v) => u.cx - v.cx);
-    // symmetry gate on the mat (height & alignment strict; width allows up to 4.5 mm when one lens absorbed a nose pad and the other is cleaner)
-    if (opts.mat && (Math.abs(L.w - Rr.w) > 4.5 || Math.abs(L.h - Rr.h) > 2.5 || Math.abs(L.cy - Rr.cy) / sPx > 3.5)) return { bad:true };
+    // symmetry gate on the mat (height & tilt strict; width allows up to 4.5 mm when one lens absorbed a nose pad and the other is cleaner)
+    if (opts.mat && (Math.abs(L.w - Rr.w) > 4.5 || Math.abs(L.h - Rr.h) > 2.5 || Math.abs(rot) > 15 * Math.PI / 180)) return { bad:true };
     // pick the cleaner lens (fewer dents/notches, less nasal occlusion, less outward inflation); index.html mirrors the left lens automatically
     const minW = Math.min(L.w, Rr.w);
     const bad = l => l.dentMax * 2.0 + l.dentMean * 8.0 + (l.occFrac || 0) * 1.2 + (l.w - minW) * 0.6;
     pick = bad(L) < bad(Rr) - 0.15 ? L : Rr;
-    gap = (Rr.x0 - L.x1) / sPx;
+    gap = (Rr.x0Lvl - L.x1Lvl) / sPx;
   } else if (opts.mat){
     // single lens on the mat (e.g. price tag hid the other lens): accept ONLY if it is a clean, full-sized lens
     const l = lenses[0];
     if (!(l.w >= 38 && l.w <= 64 && l.h >= 24 && l.h <= 54 && l.fill >= 0.72 && l.dentMax <= 4.5)) return null;
   }
-  return { lenses, gap, pick };
+  if (window.__rimlessDbg){ window.__rimlessDbg.rotDeg = +(rot * 180 / Math.PI).toFixed(2); window.__rimlessDbg.upsideDown = upsideDown; window.__rimlessDbg.mirror = !!pick.mirror; }
+  return { lenses, gap, pick, rot, upsideDown };
 }

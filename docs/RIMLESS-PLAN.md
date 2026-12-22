@@ -313,3 +313,53 @@ Triggered by Ihab's S23 Ultra phone test on a new photo `r11.jpg` (GT `50 / 36 /
 - **Rimless MAE (11 photos):** **A `1.59 → 1.36 mm`** (`4/11 → 6/11 ≤ 1 mm`), **DBL `1.81 → 1.19 mm`** (`1/8 → 4/8 ≤ 1 mm`), **B `0.77 → 1.09 mm`** (`9/11 → 7/11 ≤ 1 mm`). Auto-detection: **11/11** (`0 toTap`).
 - **24 regular photos verification (`after_v110.json` vs `after_v109.json`):** **`DIFFS = 0`** (100% identical across all 24 photos).
 - **Next follow-up:** investigate why **B MAE rose from `0.77` to `1.09 mm`** (`+0.5..+1.5 mm` taller across several lenses) and restore `B MAE ≤ 0.8 mm` while keeping v110's nasal/shape accuracy.
+
+## 11. Shape fidelity — 2D-to-3D skew diagnosis & joint plan (22 Dec 2026, discussion before code)
+
+Triggered by Ihab's phone test screenshot `E:\PROJECTES\test-photos\rimless\r12_phone_v110.jpg` (v110): the green 2D overlay on the photo looks like a clean rounded rectangle, yet the 3D lenses look noticeably tilted/sheared (parallelogram-like) and don't immediately read as the same glasses.
+
+### A. What is ACTUALLY causing the skew in `r12_phone_v110.jpg` (verified in code)
+
+1. **Primary cause — no frame-axis de-rotation (`ai/rimless.js` & `index.html:2615-2648`), amplified 3× in 3D:**
+   - In `r12_phone_v110.jpg`, the glasses sit **~6–7° tilted clockwise** relative to the mat ruler. `rectifyMat` (`ai/card-measure.js:214-226`) straightens the **mat sheet**, not the crooked glasses on it.
+   - Neither `rimless.js` nor `applyLensOutline` rotates the contour to the frame's horizontal axis — you can already see the ~7° tilt inside the small green shape button under `لمس`.
+   - **Why it turns into a dramatic parallelogram in 3D:**
+     1. **Mirroring doubles the tilt into a V-shape (`\  /`):** `buildEye` mirrors the single 7°-tilted lens onto `R` (`sgnT = -1`) and `L` (`sgnT = +1`), creating a **~14° opposing tilt** between the two eyes.
+     2. **Non-uniform `(sx, sy)` scaling shears a rotated rectangle:** `makeContour` (`index.html:741-746`) rescales `pts` independently to `2a / (x1 - x0)` and `2b / (y1 - y0)` after `state.A` / `state.B` snapping. Scaling a rotated rectangle non-uniformly along X and Y is mathematically a **shear**, turning 90° corners into oblique parallelogram corners.
+     3. **Bonus connection to `B MAE`:** a `50 × 31 mm` rectangle rotated by `7°` inflates its axis-aligned height `y1 - y0` by several mm — de-rotating *before* computing `A`, `B`, and `DBL` will also directly help `B` accuracy on any slightly crooked mat photo.
+
+2. **Secondary visual cause — default 3D camera (`VIEWS.iso`), NOT `wrap`/`panto`:**
+   - Verified in `index.html:484`: **`DEFAULTS.wrap = 0` and `DEFAULTS.panto = 0`** already. Neither wrap nor pantoscopic tilt is causing the skew in `r12_phone_v110.jpg`.
+   - However, `index.html:4087` opens in `VIEWS.iso = (0.62, 0.32, 0.72)` (**~41° horizontal azimuth + ~19° elevation**) with `PerspectiveCamera(36)` aimed at `TARGET = (0, -2, -30)` (30 mm *behind* the lenses). Strong perspective foreshortening from `41°/19°` visibly skews the farther lens (screen-left in `r12_phone_v110.jpg`) into a trapezoid and exaggerates the 7° contour tilt.
+
+3. **Additional subtle causes spotted in the code:**
+   - **Hardcoded `< 0.45` mirror threshold (`index.html:2621`):** `const mirror = (x0 + x1) / 2 / W < 0.45`. On `r12` it happened to be `true`, so nasal/temporal stayed right, but if a single detected lens sits slightly right of center (`0.45–0.50`), `mirror` flips to `false` and swaps nasal ↔ temporal. Should use the actual nasal side (or mat centerline `0.50`), passed explicitly from `rimless` / `mat`.
+   - **Rimless temple/bridge anchor height (`index.html:1053-1060`):** `iHinge` is hardcoded to `0.85·x + 0.5·y` (upper temporal corner), placing rimless temples at the very top corner even when the real photographed rimless frame has mid-height mounts (visible in `r12_phone_v110.jpg`).
+   - **Stale `DBL` on single-lens reads:** in `r12_phone_v110.jpg` the tile shows `Rimless 49□21` (left over from an earlier photo) even though the bridge wasn't measured — resetting unmeasured `DBL` to a neutral `18` (or keeping it clean) avoids distorted 3D proportions.
+
+### B. Antigravity's response to Claude's 4 points
+
+| # | Claude's point | Verdict | Notes & refinements |
+|---|---|---|---|
+| 1 | De-rotate contour to horizontal frame axis (pin-to-pin or lens-center line) and compute boxing after rotation | **✅ Strongly agree (Root Cause #1)** | **2 lenses (8/11 photos):** line between the two lens centers `(R.cx - L.cx, R.cy - L.cy)` is exact (`±0.3°`). **1 lens (`r7, r9, r10, r12`):** caution with nasal-pin-to-temporal-pin on a single lens — on many rimless frames the temporal mount sits `1–4 mm` higher/lower than the nasal bridge mount (`~2–4°` false tilt). Better hierarchy for 1 lens: **(a)** if both nasal bridge screws / bridge arch are visible in the raw mask (true in `r7, r9, r10, r12`), connect the two nasal bridge mounts (always truly horizontal); **(b)** fallback to `minAreaRect` / top-bottom edge tangent angle for non-circular lenses (`A/B ≥ 1.15`, clamped to `|θ| ≤ 12°`); **(c)** never blindly PCA-rotate nearly round lenses (`A/B < 1.15` like `r7`). Apply de-rotation *before* computing `A`, `B`, `DBL`, and `customPts`. |
+| 2 | Verify contour is in true mm after homography (not skewed pixels) | **✅ Agree — audited & mostly clean** | `rectifyMat` (`card-measure.js:214`) outputs isotropic `s` px/mm across the A4 mat (`297 × 210 mm`), `sc` preserves aspect (`kk`), and `rimless.js` uses letterbox padding (`sx === sy`). Two items to still verify/fix: **(a)** fix `mirror < 0.45` (`index.html:2621`) so nasal/temporal never flips on off-center single lenses; **(b)** log `M.ids.length` & `R.err` in tests to flag weak 2-marker homographies. |
+| 3 | 3D wrap + panto + default camera angle distort the shape | **🟡 Partially agree (code correction)** | `wrap` and `panto` are **already `0°`** in `DEFAULTS` (`index.html:484`), so they didn't cause the `r12` skew. **Fully agree on the camera:** `VIEWS.iso` (`41°` side, `19°` top) strongly foreshortens the lens shape. **Proposal:** right after photo trace succeeds, transition to `front` (or a gentle ~`10°` hero view with `TARGET` closer to `Z = -10`) so the customer immediately sees their exact lens shape; also lower rimless `iHinge` toward mid-height (`y ≈ 0.1–0.2·b`, or measured from the photo's temporal mount!) so rimless 3D hardware matches real rimless glasses. |
+| 4 | Objective shape test: ortho front 3D silhouette vs de-rotated photo contour (`IoU ≥ 0.95`, `Hausdorff ≤ 1 mm`) + side-by-side contact sheet | **✅ Agree 100%** | Build a scratch verification harness (`bench_shape.py`) on all 11+ rimless photos (plus `r12.jpg` if Ihab shares the raw photo): **(a)** compare de-rotated photo contour (`mm`) against the orthographic front 3D lens mesh silhouette (`IoU` + `Hausdorff mm` + residual tilt `|θ|`); **(b)** generate a side-by-side visual contact sheet (`rectified photo + green overlay | 3D orthographic front | 3D default view`) in `E:\PROJECTES\test-photos\rimless\overlay\`. |
+
+### C. Proposed execution order (once Claude & Ihab approve)
+1. **Step 1 (Measurement first, zero app changes):** Build the objective shape harness (Point 4: `IoU`, `Hausdorff`, tilt angle `θ`, and side-by-side photo/3D contact sheet) on v110 across all 11 rimless photos (+ `r12.jpg` if available) to establish the exact baseline.
+2. **Step 2 (Frame-axis de-rotation + pre-boxing + `mirror` fix):** De-rotate lenses to the frame horizontal axis before boxing (`A, B, DBL`) and `applyLensOutline`, pass `mirror` explicitly, and verify on the shape harness + 11 rimless photos (checking whether `B MAE` also improves!) + 24 regular photos (`DIFFS=0`).
+3. **Step 3 (3D presentation polish):** Gentle post-photo camera view (front / near-front hero angle) + realistic rimless hinge/bridge mount height + clean unmeasured `DBL` handling, verified visually on the side-by-side contact sheet.
+
+### D. Implemented results (v111 — verified on all 11 rimless + 24 regular photos)
+- **Key discovery from side-by-side contact sheets (`overlay/fidelity/before_sheet.jpg`):** all 11 rimless mat photos (`r1..r11`) were placed face-down **upside-down** (bridge toward bottom, temples & nose pads pointing up toward the top ruler — demo text `SPECTUS` and `Sample Not for Sale` upside down), so v110 rendered all 11 rimless frames upside-down in 3D.
+- **Changes implemented (`ai/rimless.js`, `index.html`):**
+  1. `detectUpsideDown` using bridge-wire strip relative to its own mat-background median (`stripMed`, immune to dark tinted lenses like `r10` and white price tags on temples like `r7/r10`) + silicone nose pad relative to bridge → **11/11** upright `flipY`.
+  2. Frame-axis de-rotation (`rot`): 2-lens centroid line (relaxing paired `|Δcy|` to `10 mm` so tilted frames like `r9` pair cleanly!) and single-lens `minAreaRect` for elongated non-round shapes (`asp ≥ 1.22, fill ≥ 0.78, |θ| ≤ 12°`), applied **before** boxing (`A, B, DBL`) and `customPts`.
+  3. Explicit nasal `mirror` detection (`detectSingleNasal`: mat `0.50` centerline when `> 12 mm` off-center + pad/bridge cues with white price-tag penalty `> 195`).
+  4. 3D polish: `VIEWS.iso = (0.24, 0.11, 0.96)`, `TARGET = (0, -2, -20)`, realistic rimless mount heights (`iHinge 0.12·b`, `iBridge 0.16·b`, `iPad 0.0`), and resetting stale `state.DBL` to `18` on 1-lens reads.
+- **Objective shape fidelity & size summary (`before` v110 → `after` v111):**
+  - **2D→3D Ortho Silhouette vs De-rotated Photo Contour:** mean **`IoU = 0.995`** (`11/11 ≥ 0.990`), mean **`Hausdorff = 0.08 mm`** (`11/11 ≤ 0.15 mm`).
+  - **`r9` (`r12_phone_v110`):** `49.5×32□—` (`+5.3°` tilted upside-down, `IoU_lvl 0.941`, `H_lvl 1.66 mm`) → **`50.5×31□19`** (`-0.1°` dead level, upright, **`IoU_lvl = 0.993`**, **`H_lvl = 0.13 mm`**, both lenses paired!).
+  - **Rimless sizes (11 photos):** `A MAE 1.36`, `B MAE 1.09 → 1.00 mm`, `DBL MAE 1.19 → 1.17 mm` (`9/11` paired).
+  - **24 regular photos (`after_fidelity.json` vs `after_v110.json`):** **`DIFFS = 0`**, `test_ui.py` `ERRORS: []`.
