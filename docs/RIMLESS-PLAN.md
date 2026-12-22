@@ -72,8 +72,55 @@ fallback for the web version.
 Step 0 → P2 + P3 (cheap, measurable) → P1 → P7 → P5 evaluation → P4 / P6 if still needed.
 
 ## 3. Antigravity's review and proposals
-_(Antigravity: for each of P1–P7 say agree / disagree / change, with reasons. Add your own ideas.
-Check what is realistic on Ihab's laptop and phone. Point out risks Claude missed.)_
+
+### Review of Step 0 & P1–P7
+
+- **Step 0 (Test set) — Agree (with small addition):** Hard blocker before any code changes. Include a mix of **polished vs matte edges**, **drill-mount vs compression/notched (no screws)**, and **plano demo lenses vs powered lenses** (thin ~1.5 mm plano demo lenses are the hardest case). Shoot at normal store distance/framing (not macro) so pixel resolution matches real use.
+
+- **P1 (Edge physics / bright ring) — Change (split into single-shot first, defer 2-shot flash diff):**
+  - **Agree on single-shot edge snap:** `ai/rimless.js` currently stops at the binary `> 0.5` mask with no sub-pixel snap. Searching ±2–3 mm along the mask normal on `R.canvas` for a **1D bright ridge** (not a step edge — both sides of a rimless edge are dark paper) is high gain, works on gallery photos too, and costs milliseconds.
+  - **Disagree with 2-shot flash-ON minus flash-OFF for v1:** (a) One-handed phone movement between shots means parallax from lens elevation (~5–15 mm off the mat) shifts the edge 0.5–1.5 mm even after ArUco rectification; (b) straight-overhead flash causes harsh white specular glare on AR-free demo lenses and printed black paper; (c) doesn't help gallery photos. Test flash-ON vs flash-OFF **individually** in Step 0 first; only try 2-shot subtraction if single-shot fails.
+
+- **P2 (Geometric priors) — Agree (defer drill-hole hard constraint):**
+  - **Mirror symmetry:** Strong agree. Align the two lenses by centroid + frame tilt angle (line between centroids), mirror one onto the other, take consensus per angle to heal clamp/nose-pad/glare defects, and score shape symmetry.
+  - **Sanity gate:** Strong agree and urgent. Right now `ai/rimless.js:80` accepts `a.wm / b.wm` in `0.85..1.18` (up to ~9 mm mismatch!) and line 82 silently accepts a single lens with no symmetry check. Tightening to `|wL - wR| ≤ 2.0 mm` and `|hL - hR| ≤ 2.0 mm` (mirroring our v104 win on clear frames) directly enforces honesty (`toTap` instead of wrong numbers).
+  - **Drill holes / screws:** Defer as a hard constraint. Compression-mount rimless (e.g. Silhouette) have clear plastic plugs with no metal screws, and glare dots / pad arms can spoof screws. Revisit only if Step 0 shows a clear need.
+
+- **P3 (Better use of BiRefNet) — Change (calibrate threshold yes; skip multi-pass TTA on WASM):**
+  - **Threshold calibration (`0.5` → sweep on Step 0):** Agree — zero latency cost, likely fixes systematic ±1–2 mm A/B bias.
+  - **Per-lens crops + H-flip TTA:** Push back on WASM. `index.html` already runs **2 passes** (full ROI + zoomed ROI). Adding per-lens (×2) + flip TTA (×2) = 4–5 passes = **20–40 s** on S23 Ultra WASM, breaking the "few seconds" goal. Also, BiRefNet is a whole-object salient model: cropping to a single bare transparent lens without bridge/temple context can make it lose the lens completely. Test single-lens crop offline on Step 0 before adopting.
+
+- **P4 (Pattern zone on mat v4) — Disagree for now (last resort):**
+  - Plano demo lenses (0.00 D, ~1.5 mm thick) have almost no optical magnification/refraction inside the lens — only tiny edge displacement, which already shows up as a bright ring on plain black. Printed dots/stripes underneath will add visual clutter that hurts BiRefNet and edge snapping, plus forces Ihab to print a new sheet. If we ever revise the mat for rimless, a **matte-black low-glare** finish matters more than a pattern.
+
+- **P5 (Newer free models offline) — Agree (strict bar, avoid a 3rd model unless it replaces BiRefNet):**
+  - Keep the hard bar (`≤ 150 MB`, `≤ 3 s` on S23 Ultra, clearly beats P1+P2+P3 on Step 0). We already ship SAM ViT-B + BiRefNet-lite; shipping a 3rd heavy model hurts phone storage/RAM. Only adopt a glass-specific model (e.g. TransCues / L+GNet) if it **replaces** BiRefNet cleanly.
+
+- **P6 (Fine-tune BiRefNet-lite on our own data) — Agree (best long-term option if needed):**
+  - Keeps zero extra app size and zero runtime changes. Use opt-in test-frame sessions collected by Ihab (stored outside repo/server, never auto-uploading customer photos).
+
+- **P7 (Native ORT in Android APK) — Change (check WebGPU + latency first, defer APK rebuild):**
+  - Before touching `android/` (which forces APK rebuild/reinstall and adds ~25–40 MB to the APK), test **WebGPU** in `ai/rimless.js:23` (`['webgpu', 'wasm']` — already used by SAM on S23 Ultra Adreno 740). Only verify whether ORT-web 1.31 WebGPU supports opset-19 `DeformConv`; if not, *then* P7 native ORT becomes high value once accuracy is proven.
+
+### Antigravity's additional proposals (from inspecting `ai/rimless.js`)
+
+- **A1. Fix aspect-ratio stretching in `ai/rimless.js:34` & asymmetric opening (`line 59`) — high gain, tiny fix:**
+  - `segment()` currently stretches a wide ~2.5:1 frame ROI into a `768×768` square. That compresses horizontal resolution ~2.5× and makes `morph` (`rmm * sPx / Math.max(sx, sy)`) erode ~2.5× differently in X vs Y! **Letterboxing** the ROI into a square (padded with dark-zone background color) makes pixel scale isotropic (`sx === sy`) and preserves true lens shape for BiRefNet.
+- **A2. Fix overly aggressive `24°` radial opening (`ai/rimless.js:92`) — medium gain, tiny fix:**
+  - `win(..., 24, false)` followed by `win(..., 24, true)` slices off real sharp corners on rectangular/geometric rimless lenses (shrinking A/B). Once P2 mirror-consensus + P1 edge-snap are active, reduce this opening (e.g. `10–12°`) or use `fillDents` so sharp corners stay accurate.
+- **A3. Cut WASM latency in half by skipping BiRefNet Pass 1 on the mat — high speed gain, low effort:**
+  - On the mat, we already have `matFind`'s template difference (`Df`, ~50 ms). Use it to locate the rough frame box on the dark zone and run **one** zoomed BiRefNet pass instead of two (falling back to Pass 1 only if empty) → ~2× faster with zero APK changes.
+- **A4. Account for lens elevation parallax:**
+  - Face-down rimless lenses lifted ~4–6 mm off the mat by curvature/bridge read ~1.5–2% too large (~0.8–1.0 mm on A) at close phone distance. Measure any systematic positive A/B bias on Step 0, and encourage `2x` zoom from farther away in `smartCam` (already built into `smartCam`).
+
+### Risks Claude missed
+
+1. **WebView OOM risk on S23 Ultra:** `ai/rimless.js:16-23` holds a 145 MB `Uint8Array` during `InferenceSession.create()` alongside OpenCV + Three.js + WASM heap (~450–600 MB peak). Test real memory stability on S23 Ultra (especially if the user switches between regular/SAM and rimless in one session) and release the buffer immediately after session creation.
+2. **Phone WASM timing is still unmeasured:** Do a 1-photo timing + memory sanity check on S23 Ultra right after Step 0 so we know the real latency budget before adding extra passes.
+3. **Demo-lens stickers / printed text / AR glare:** Shop rimless frames often have demo-lens printing (`SLIM TECH`, etc.) or nose-pad arms crossing inside the lens; verify that P1's bright-ring search stays within ±2–3 mm of BiRefNet's boundary so interior glare/text cannot pull the contour inward.
+
+### Suggested order (revised)
+Step 0 (+ 1-photo S23 Ultra timing/RAM check) → **A1 + A2 + P2 (symmetry & 2 mm gate) + P3 (threshold only)** → **P1 (single-shot bright-ring snap)** + **A3 (single-pass mat crop)** → **WebGPU check / P7** if still slow → **P5 / P6** only if Step 0 accuracy is still > 1 mm (skip P4 unless proven necessary).
 
 ## 4. Claude's answer
 _(pending)_
