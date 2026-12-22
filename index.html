@@ -713,6 +713,7 @@ function polygon(V){
 }
 function spline(V){
   const curve = new THREE.CatmullRomCurve3(V.map(([x, y]) => new THREE.Vector3(x, y, 0)), true, 'centripetal');
+  curve.arcLengthDivisions = Math.max(200, V.length * 4);
   return curve.getSpacedPoints(180).slice(0, 180).map(p => new THREE.Vector2(p.x, p.y));
 }
 const gauss = (t, c, w) => { let d = Math.atan2(Math.sin(t - c), Math.cos(t - c)); return Math.exp(-(d / w) * (d / w)); };
@@ -4095,7 +4096,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 109;
+const APP_V = 110;
 (() => {
   const $u = id => document.getElementById(id);
   const btn = $u('updBtn'), toast = $u('updToast'), card = $u('updCard');

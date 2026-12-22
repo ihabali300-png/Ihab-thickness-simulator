@@ -237,14 +237,27 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
     const x0 = x | 0, y0 = y | 0, u = x - x0, v = y - y0, i0 = y0 * S + x0;
     return gray[i0] * (1 - u) * (1 - v) + gray[i0 + 1] * u * (1 - v) + gray[i0 + S] * (1 - u) * v + gray[i0 + S + 1] * u * v;
   };
-  const snapRidge = (cx, cy, r0) => {
+  const interiorMed = (cx, cy, r0) => {
+    if (!gray) return 90;
+    const vals = [];
+    for (let a = 0; a < 360; a += 10){
+      const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t);
+      vals.push(gAt(cx + ux * r0[a] * 0.38, cy + uy * r0[a] * 0.38));
+    }
+    vals.sort((a, b) => a - b);
+    return vals[vals.length >> 1] || 90;
+  };
+  const snapRidge = (cx, cy, r0, bgMed, nasalAng) => {
     if (!gray || !(ppm > 1)) return r0;
     const dr = 0.25, loMM = -7.0, hiMM = 1.0, J = Math.round((hiMM - loMM) / dr) + 1;
     const E = new Array(360);
     for (let a = 0; a < 360; a++){
       const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t);
       const side = Math.abs(ux);   // 1 on nasal/temporal sides, 0 on top/bottom
-      const minOff = -(1.5 + 5.5 * side * side);   // search up to 7 mm inward on sides, 1.5 mm on top/bottom
+      const dN = Math.abs(((a - nasalAng + 540) % 360) - 180);
+      const isNasal = dN <= 58;
+      // nasal searches up to -6 mm (cut silicone pad), temporal up to -1.7 mm (trim endpiece without snapping onto inner silver drill-mount lug)
+      const minOff = isNasal ? -(1.5 + 4.5 * side * side) : -(0.9 + 0.8 * side * side);
       const e = new Float32Array(J).fill(-1e6);
       for (let j = 0; j < J; j++){
         const off = loMM + j * dr;
@@ -255,17 +268,20 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
         const g0 = gAt(cx + ux * rad, cy + uy * rad);
         const gm = gAt(cx + ux * (rad - 0.3 * ppm), cy + uy * (rad - 0.3 * ppm));
         const gp = gAt(cx + ux * (rad + 0.3 * ppm), cy + uy * (rad + 0.3 * ppm));
-        // ignore saturated ceiling-lamp glare dots & specular metal glints (0 reward → DP glides smoothly past)
-        const glare = Math.max(g0, gm, gp, gAt(cx + ux * (rad - 0.8 * ppm), cy + uy * (rad - 0.8 * ppm)), gAt(cx + ux * (rad + 0.8 * ppm), cy + uy * (rad + 0.8 * ppm))) > 195;
+        const gi8 = gAt(cx + ux * (rad - 0.8 * ppm), cy + uy * (rad - 0.8 * ppm));
+        const go8 = gAt(cx + ux * (rad + 0.8 * ppm), cy + uy * (rad + 0.8 * ppm));
+        // ignore saturated ceiling-lamp glare dots & dark metal pad-arm/screw shadows (0 reward → DP glides smoothly past)
+        const glare = Math.max(g0, gm, gp, gi8, go8) > 195;
+        const metalDark = Math.min(g0, gm, gp, gi8, go8) < bgMed - 26;
         let ridge = 0, step = 0;
-        if (!glare){
+        if (!glare && !metalDark){
           const on = (g0 + gm + gp) / 3;
           const inn = (gAt(cx + ux * (rad - 1.5 * ppm), cy + uy * (rad - 1.5 * ppm)) + gAt(cx + ux * (rad - 2.4 * ppm), cy + uy * (rad - 2.4 * ppm))) / 2;
           const outv = (gAt(cx + ux * (rad + 1.3 * ppm), cy + uy * (rad + 1.3 * ppm)) + gAt(cx + ux * (rad + 2.2 * ppm), cy + uy * (rad + 2.2 * ppm))) / 2;
           ridge = Math.min(30, Math.max(0, Math.min(on - inn, on - outv)));
           step = Math.min(25, Math.max(0, on - outv));
         }
-        e[j] = ridge * 1.4 + step * 0.25 - Math.abs(off) * (side > 0.6 ? 0.45 : 1.4);
+        e[j] = ridge * 1.4 + step * 0.25 - Math.abs(off) * (side > 0.6 ? 0.5 : 1.4);
       }
       E[a] = e;
     }
@@ -296,37 +312,233 @@ function lensesAt(mask, S, roi, sPx, rmm, opts = {}){
     for (let a = 719; a > 0; a--){ j = back[a - 1][j]; path[a - 1] = j; }
     return Array.from({ length:360 }, (_, a) => r0[a] + (loMM + path[360 + a] * dr) * ppm);
   };
-  const lenses = use.map(c => { const G = grow(c), rad = [];
+  // Detect occluded nasal angles (metal pad arm, silicone pad, bridge mount/screws) and reconstruct smoothly OUTWARD
+  // using a superellipse fitted to the clean unoccluded boundary (top, bottom, temporal, nasal shoulders).
+  const repairNasalOcclusion = (cx, cy, sm, r0, bgMed, nasalAng) => {
+    const p = ppm || 1;
+    const angD = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    const occ = new Uint8Array(360), brightPad = new Uint8Array(360);
+    let maxInPull = 0, brightPadCnt = 0;
+    const pinXs = [], pinXsAll = [];
+    const sgnN = nasalAng === 0 ? 1 : -1;   // +1 if nasal is +x (left lens), -1 if nasal is -x (right lens)
+    if (gray && ppm > 1){
+      for (let a = 0; a < 360; a++){
+        const dN = angD(a, nasalAng);
+        if (dN > 52) continue;
+        const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t);
+        let gMin = 255, gMax = 0;
+        for (let off = -4.2; off <= 1.4; off += 0.6){
+          const r1 = sm[a] + off * p; if (r1 < 6 * p) continue;
+          const v = gAt(cx + ux * r1, cy + uy * r1);
+          if (v < gMin) gMin = v; if (v > gMax) gMax = v;
+        }
+        // Locate the nasal bridge drill-mount pin/screw (high-contrast metal sitting 1.2–5.5 mm inside the lens edge near bridge height)
+        if (dN <= 24){
+          const rRef = Math.min(r0[a], sm[a] + 2.5 * p);
+          let bestC = 0, bestR = 0;
+          for (let off = -5.5; off <= -1.2; off += 0.5){
+            const r1 = rRef + off * p; if (r1 < 6 * p) continue;
+            let lo = 255, hi = 0;
+            for (const dx of [-0.7, 0, 0.7]) for (const dy of [-0.7, 0, 0.7]){
+              const v = gAt(cx + ux * r1 + dx * p, cy + uy * r1 + dy * p);
+              if (v < lo) lo = v; if (v > hi) hi = v;
+            }
+            const c2 = hi - lo;
+            if (c2 > bestC && (hi > bgMed + 40 || lo < bgMed - 26)){ bestC = c2; bestR = r1; }
+          }
+          if (bestC > 55 && bestR > 0){
+            const pxVal = Math.abs(Math.cos(t) * bestR);
+            pinXsAll.push(pxVal);
+            if (Math.sin(t) <= 0.15) pinXs.push(pxVal);
+          }
+        }
+        const inPull = r0[a] - sm[a];
+        if (inPull > maxInPull) maxInPull = inPull;
+        if (gMax > bgMed + 50){ brightPad[a] = 1; brightPadCnt++; }
+        if (gMin < bgMed - 24 || gMax > bgMed + 50 || inPull > 1.5 * p) occ[a] = 1;
+      }
+    }
+    // Median radial-x of the nasal bridge drill-mount pin
+    const pinUse = pinXs.length >= 3 ? pinXs : pinXsAll;
+    pinUse.sort((u, v) => u - v);
+    const pinX = pinUse.length >= 3 ? pinUse[pinUse.length >> 1] : null;
+    // Check if the nasal edge actually has a real defect (inward cut, notch, or outward silicone pad) — don't disturb clean edges like r9!
+    const rawP0 = Array.from({ length:360 }, (_, a) => { const t = a / 180 * Math.PI; return [cx + Math.cos(t) * sm[a], cy - Math.sin(t) * sm[a]]; });
+    const H0 = hull2D(rawP0);
+    let nasalDent = 0;
+    for (let a = 0; a < 360; a++) if (angD(a, nasalAng) <= 58){
+      const d = Math.max(0, rayPoly(H0, cx, cy, a / 180 * Math.PI) - sm[a]);
+      if (d > nasalDent) nasalDent = d;
+    }
+    // Only repair if the nasal edge actually has a real inward cut or dent — never disturb clean edges like r9!
+    if (maxInPull < 1.5 * p && nasalDent < 1.4 * p) return { rad:sm.slice(), occ:new Uint8Array(360), occFrac:0 };
+    // dilate occluded mask by ±6° and bridge short (≤ 20°) shadowed gaps between nose pad & bridge mount
+    const occ2 = new Uint8Array(360);
+    for (let a = 0; a < 360; a++) if (occ[a]) for (let d = -6; d <= 6; d++){ const aa = (a + d + 360) % 360; if (angD(aa, nasalAng) <= 56) occ2[aa] = 1; }
+    for (let a = 0; a < 360; a++){
+      if (occ2[a] || angD(a, nasalAng) > 56) continue;
+      let lb = 1, lf = 1;
+      while (lb <= 20 && !occ2[(a - lb + 360) % 360]) lb++;
+      while (lf <= 20 && !occ2[(a + lf) % 360]) lf++;
+      if (lb <= 20 && lf <= 20 && lb + lf <= 22) occ2[a] = 1;
+    }
+    let occCnt = 0; for (let a = 0; a < 360; a++) if (occ2[a]) occCnt++;
+    if (occCnt < 8) return { rad:sm.slice(), occ:occ2, occFrac:0 };
+    // Gather clean (unoccluded) points in local coords around (cx, cy)
+    const clean = [];
+    let xMin = 1e9, xMax = -1e9, yMin = 1e9, yMax = -1e9;
+    for (let a = 0; a < 360; a++){
+      const t = a / 180 * Math.PI, x = Math.cos(t) * sm[a], y = -Math.sin(t) * sm[a];
+      if (!occ2[a]){
+        const nearShoulder = angD(a, nasalAng) <= 85;
+        clean.push({ a, x, y, w:nearShoulder ? 2.2 : 1.0 });
+      }
+      if (x < xMin) xMin = x; if (x > xMax) xMax = x; if (y < yMin) yMin = y; if (y > yMax) yMax = y;
+    }
+    if (clean.length < 120) return { rad:sm.slice(), occ:occ2, occFrac:occCnt / 112 };
+    // Fit superellipse (xc, yc, rx, ry, n) to clean points via fast coordinate descent (< 1 ms)
+    let xc0 = (xMin + xMax) / 2, yc0 = (yMin + yMax) / 2, rx0 = Math.max(10 * p, (xMax - xMin) / 2), ry0 = Math.max(8 * p, (yMax - yMin) / 2);
+    // Anchor temporal extreme (clean!) and top/bottom midpoint so xc/rx never collapse inward
+    const xTemp = sgnN > 0 ? xMin : xMax;
+    const par = [xc0, yc0, rx0, ry0, 3.0];
+    const evalErr = pr => {
+      const [xc, yc, rx, ry, n] = pr;
+      if (rx < rx0 - 2.0 * p || rx > rx0 + 3.5 * p || ry < ry0 - 2.0 * p || ry > ry0 + 2.5 * p || n < 2.0 || n > 5.5) return 1e18;
+      if (Math.abs(xc - xc0) > 4.0 * p || Math.abs(yc - yc0) > 2.0 * p) return 1e18;
+      // temporal extreme of superellipse should stay close to clean xTemp
+      const xTempFit = xc - sgnN * rx;
+      let err = (xTempFit - xTemp) * (xTempFit - xTemp) * 18, wSum = 18;
+      for (let i = 0; i < clean.length; i++){
+        const q = clean[i], dx = q.x - xc, dy = q.y - yc;
+        const u = Math.abs(dx) / rx, v = Math.abs(dy) / ry;
+        const f = Math.pow(Math.pow(u, n) + Math.pow(v, n), 1 / n);
+        const rEst = (f - 1) * Math.hypot(dx, dy);
+        err += q.w * rEst * rEst; wSum += q.w;
+      }
+      return err / wSum;
+    };
+    const steps = [1.5 * p, 1.0 * p, 1.5 * p, 1.0 * p, 0.5];
+    let bestE = evalErr(par);
+    for (let it = 0; it < 16; it++){
+      for (let k = 0; k < 5; k++){
+        const st = steps[k] * Math.pow(0.78, it);
+        for (const dir of [-1, 1]){
+          par[k] += dir * st;
+          const e2 = evalErr(par);
+          if (e2 < bestE) bestE = e2; else par[k] -= dir * st;
+        }
+      }
+    }
+    const [xc, yc, rx, ry, n] = par;
+    // Ray from lens origin (0,0) to fitted superellipse at angle a (binary search on radius — exact & fast)
+    const rSuper = a => {
+      const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t);
+      let lo = 4 * p, hi = Math.max(rx, ry) * 1.8;
+      for (let it = 0; it < 18; it++){
+        const mid = (lo + hi) * 0.5, dx = ux * mid - xc, dy = uy * mid - yc;
+        const f = Math.pow(Math.abs(dx) / rx, n) + Math.pow(Math.abs(dy) / ry, n);
+        if (f < 1) lo = mid; else hi = mid;
+      }
+      return (lo + hi) * 0.5;
+    };
+    // Reconstruct every contiguous occluded run on the nasal side with C0/smooth outward superellipse arc
+    const out = sm.slice();
+    let i0 = 0; while (i0 < 360 && occ2[i0]) i0++;
+    for (let k = 0; k < 360; k++){
+      const a0 = (i0 + k) % 360; if (!occ2[a0]) continue;
+      let e = k; while (e < 360 && occ2[(i0 + e) % 360]) e++;
+      const aStart = (i0 + k - 1 + 360) % 360, aEnd = (i0 + e) % 360, span = e - k + 1;
+      const rS0 = rSuper(aStart), rS1 = rSuper(aEnd);
+      const d0 = sm[aStart] - rS0, d1 = sm[aEnd] - rS1;
+      // Straight chord endpoints (to guarantee outward convex bulge, never concave inward)
+      const t0 = aStart / 180 * Math.PI, t1 = aEnd / 180 * Math.PI;
+      const p0x = Math.cos(t0) * sm[aStart], p0y = -Math.sin(t0) * sm[aStart];
+      const p1x = Math.cos(t1) * sm[aEnd], p1y = -Math.sin(t1) * sm[aEnd];
+      const ex = p1x - p0x, ey = p1y - p0y;
+      for (let q = k; q < e; q++){
+        const a = (i0 + q) % 360, u = (q - k + 1) / span;
+        let rRep = rSuper(a) + (1 - u) * d0 + u * d1;
+        // Chord radius along ray a
+        const ta = a / 180 * Math.PI, ux = Math.cos(ta), uy = -Math.sin(ta), den = ux * ey - uy * ex;
+        if (Math.abs(den) > 1e-6){
+          const rCh = (p0x * ey - p0y * ex) / den;
+          if (rCh > 0) rRep = Math.max(rRep, rCh + 0.35 * p * Math.sin(Math.PI * u));
+        }
+        // Physical mount-pin constraint: rimless glass edge sits 1.0–3.0 mm outside the nasal drill-mount pin.
+        // rMaxPin caps outward overshoot onto pad arms; rMinPin guards against inward cuts right at the bridge screw.
+        if (pinX !== null && Math.abs(ux) > 0.80){
+          const rMaxPin = (pinX + 3.0 * p) / Math.abs(ux);
+          rRep = Math.min(rMaxPin, rRep);
+          if (Math.abs(ux) > 0.93 && Math.sin(ta) <= 0.15 && !brightPad[a]){
+            const rMinPin = (pinX + 1.0 * p) / Math.abs(ux);
+            rRep = Math.max(rMinPin, rRep);
+          }
+        }
+        // Outward-first on dark metal occlusions, gentle trim allowed on bright outward silicone pads (never force outward toward bloated r0!)
+        const minAllow = brightPad[a] ? sm[a] - 2.5 * p : sm[a] - 0.5 * p;
+        out[a] = Math.min(r0[a] + 0.5 * p, Math.max(minAllow, rRep));
+      }
+      k = e;
+    }
+    return { rad:out, occ:occ2, occFrac:occCnt / 112 };
+  };
+  const rawLenses = use.map((c, idx) => { const G = grow(c), rad = [];
     for (let a = 0; a < 360; a++){ const t = a / 180 * Math.PI, ux = Math.cos(t), uy = -Math.sin(t); let last = 0;
       for (let e = 0; e < S; e += 0.5){ const x = Math.round(c.cx + ux * e), y = Math.round(c.cy + uy * e); if (x < 0 || y < 0 || x >= S || y >= S) break;
         const i = y * S + x; if (!G[i]) { if (e - last > 3 * r) break; continue; } if (B[i]) last = e; }
       rad.push(last + 0.5); }
     const sm0 = win(win(win(win(rad, 6, true), 6, false), 24, false), 24, true);
-    const sm = snapRidge(c.cx, c.cy, sm0);
+    const nasalAng = use.length === 2 ? (idx === 0 ? 0 : 180) : (c.cx < ox + dw / 2 ? 0 : 180);
+    const bgMed = interiorMed(c.cx, c.cy, sm0);
+    const smSnap = snapRidge(c.cx, c.cy, sm0, bgMed, nasalAng);
+    const rep = repairNasalOcclusion(c.cx, c.cy, smSnap, sm0, bgMed, nasalAng);
+    return { c, nasalAng, smSnap, rad:rep.rad, occ:rep.occ, occFrac:rep.occFrac };
+  });
+  // Symmetry fusion between L and R: if one lens's nasal side was occluded/pinched while the other mirrored lens was cleaner, blend outward
+  if (rawLenses.length === 2){
+    const [L0, R0] = rawLenses[0].c.cx < rawLenses[1].c.cx ? [rawLenses[0], rawLenses[1]] : [rawLenses[1], rawLenses[0]];
+    const p = ppm || 1;
+    const fuseSide = (dst, src) => {
+      for (let a = 0; a < 360; a++){
+        const dN = Math.abs(((a - dst.nasalAng + 540) % 360) - 180);
+        if (dN > 55) continue;
+        const ma = (180 - a + 360) % 360;   // horizontal mirror angle on the other lens
+        // if dst was occluded here and src was clean (or dst is > 1.2 mm shorter than src on nasal), pull smoothly toward src
+        if ((dst.occ[a] && !src.occ[ma]) || (dst.occ[a] && src.rad[ma] > dst.rad[a] + 1.0 * p)){
+          const w = !src.occ[ma] ? 0.65 : 0.45;
+          dst.rad[a] = dst.rad[a] * (1 - w) + src.rad[ma] * w;
+        }
+      }
+    };
+    const rLcopy = L0.rad.slice(), rRcopy = R0.rad.slice();
+    fuseSide(L0, { rad:rRcopy, occ:R0.occ });
+    fuseSide(R0, { rad:rLcopy, occ:L0.occ });
+  }
+  const lenses = rawLenses.map(({ c, rad:sm, occFrac }) => {
     const rawPts = Array.from({ length:360 }, (_, a) => { const t = a / 180 * Math.PI; return [c.cx + Math.cos(t) * sm[a], c.cy - Math.sin(t) * sm[a]]; });
-    // measure inward dents BEFORE convex hull (used to pick the cleaner lens between L and R)
+    // measure inward dents BEFORE dent-fill (used to pick the cleaner lens between L and R)
     const Hh = hull2D(rawPts);
     let dentMax = 0, dentSum = 0;
     for (let a = 0; a < 360; a++){
       const rh = rayPoly(Hh, c.cx, c.cy, a / 180 * Math.PI), d = Math.max(0, rh - sm[a]) / (ppm || 1);
       if (d > dentMax) dentMax = d; dentSum += d;
     }
-    // Fill only genuine inward dents using the hull, keep the true curved edge everywhere else, then Fourier smooth (K = 12)
+    // Fill only genuine inward dents using the hull, keep the true curved edge everywhere else, then Fourier smooth (K = 10, taper 4..10)
     const smFill = fillRealDents(sm, c.cx, c.cy, Hh);
     const fillPts = Array.from({ length:360 }, (_, a) => { const t = a / 180 * Math.PI; return [c.cx + Math.cos(t) * smFill[a], c.cy - Math.sin(t) * smFill[a]]; });
-    const cleanS = fourierSmooth(fillPts, 360, 12, 6);
+    const cleanS = fourierSmooth(fillPts, 360, 10, 4);
     const pts = cleanS.map(([x, y]) => [roi.x0 + (x - ox) * sx, roi.y0 + (y - oy) * sy]);
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     return { pts, cx:roi.x0 + (c.cx - ox) * sx, cy:roi.y0 + (c.cy - oy) * sy, w:(Math.max(...xs) - Math.min(...xs)) / sPx, h:(Math.max(...ys) - Math.min(...ys)) / sPx,
-      x0:Math.min(...xs), x1:Math.max(...xs), fill:c.fill, dentMax, dentMean:dentSum / 360 }; });
+      x0:Math.min(...xs), x1:Math.max(...xs), fill:c.fill, dentMax, dentMean:dentSum / 360, occFrac }; });
   let gap = null, pick = lenses[0];
   if (lenses.length === 2){
     const [L, Rr] = lenses.slice().sort((u, v) => u.cx - v.cx);
     // symmetry gate on the mat (height & alignment strict; width allows up to 4.5 mm when one lens absorbed a nose pad and the other is cleaner)
     if (opts.mat && (Math.abs(L.w - Rr.w) > 4.5 || Math.abs(L.h - Rr.h) > 2.5 || Math.abs(L.cy - Rr.cy) / sPx > 3.5)) return { bad:true };
-    // pick the cleaner lens (fewer dents/notches and less outward nose-pad/temple inflation); index.html mirrors the left lens automatically
+    // pick the cleaner lens (fewer dents/notches, less nasal occlusion, less outward inflation); index.html mirrors the left lens automatically
     const minW = Math.min(L.w, Rr.w);
-    const bad = l => l.dentMax * 2.0 + l.dentMean * 8.0 + (l.w - minW) * 0.8;
+    const bad = l => l.dentMax * 2.0 + l.dentMean * 8.0 + (l.occFrac || 0) * 1.2 + (l.w - minW) * 0.6;
     pick = bad(L) < bad(Rr) - 0.15 ? L : Rr;
     gap = (Rr.x0 - L.x1) / sPx;
   } else if (opts.mat){

@@ -276,3 +276,40 @@ Following Ihab's new #1 priority (**shape fidelity first**, judged visually on o
 - **Rimless auto-detection:** **10/10** auto (`0 toTap`) even from default `Plastic` mode; all 10 overlays smooth and notch-free (`after2`), 3D locked to `Rimless`, Web Worker 4T + `#rimBar` verified.
 - **Rimless MAE:** **A `1.55 mm`** (`4/10 ≤ 1 mm`), **B `0.80 mm`** (`9/10 ≤ 1 mm`), **DBL `1.57 mm`** (`7` paired photos).
 - **24 regular photos verification:** **0/24 diffs vs v106** (`20/24` auto, `4 toTap`, **MAE A `0.71` / B `0.52` / DBL `0.62` mm**, `0/24` false positives on `autoRimless`).
+
+## 10. Nasal Occlusion Reconstruction, Mount-Pin Constraint & Smooth 3D Mesh (22 Dec 2026, v110)
+
+Triggered by Ihab's S23 Ultra phone test on a new photo `r11.jpg` (GT `50 / 36 / 18`, rounded rectangle): on v109 the phone gave `Rimless 48.5□21` (desktop `48 / 35.5 / 21.5`), cutting ~1.5 mm inward on the nasal edge due to dark pad arms/nose pads/bridge screws, and leaving a slight corner kink on the 3D rimless lens.
+
+### Changes (`ai/rimless.js`, `index.html`)
+1. **Nasal occlusion detection + smooth outward superellipse reconstruction (`repairNasalOcclusion`):**
+   - Detects occluded nasal angles (dark metal pad arm / bridge shadow / bright silicone pad / inward snap pull) and fits a smooth superellipse to the unoccluded boundary (top, bottom, temporal, nasal shoulders), blended cleanly with chord convexity so reconstructed arcs curve smoothly outward.
+   - **Clean-edge guard:** skips repair completely when `maxInPull < 1.5 mm && nasalDent < 1.4 mm`, protecting clean nasal edges like `r9`.
+   - **Physical bridge drill-mount pin constraint (`pinX`):** locates the bridge screw (`1.2–5.5 mm` inside `min(r0, sm + 2.5 mm)` near bridge height), caps outward reconstruction at `pinX + 3.0 mm` (preventing overshoot onto pad arms), and guards against inward cuts below `pinX + 1.0 mm` strictly at bridge height (`|ux| > 0.93 && sin(ta) <= 0.15`).
+   - **Symmetry fusion:** blends occluded nasal angles toward the cleaner mirrored opposite lens.
+2. **Temporal lug guard & smoother contour (`snapRidge`, `fourierSmooth`):**
+   - Ignores dark metal (`< bgMed - 26`) & glare (`> 195`) in `snapRidge`; tightens temporal inward search to `minOff = -(0.9 + 0.8 * side^2)` (`-1.7 mm` max) so `snapRidge` trims temple endpieces without biting into inner silver drill-mount lugs.
+   - `fourierSmooth(360, K=10, kTaper=4)` eliminates narrow temporal pin waves before 2D overlay and 3D transfer.
+3. **3D spline precision (`index.html` `spline()`):**
+   - Verified full contour path (`360 → 180` custom points → `buildCap` 5041 verts, `buildSweep` 360 verts = `180` edge points) and added `curve.arcLengthDivisions = Math.max(200, V.length * 4)` for accurate arc-length spacing. Measured 3D edge mesh in Chrome: `r11` = `180` pts, max turn angle `5.0°`; `r7` = `180` pts, max turn angle `4.0°`.
+
+### Per-photo results (all 11 rimless photos, default `Plastic` mode, overlays in `overlay/after4/`)
+
+| photo | GT (`A / B / DBL`) | v109 GOT (`ERR`) | v110 GOT (`ERR`) | 3D |
+|---|---|---|---|---|
+| r1 | 54 / 41 / 18 | 56 / 40.5 / 16 (`+2.0 / -0.5 / -2.0`) | **54.5 / 42 / 16 (`+0.5 / +1.0 / -2.0`)** | `Rimless 54.5□16` |
+| r2 | 54 / 29 / 18 | 54.5 / 29.5 / 18 (`+0.5 / +0.5 / 0.0`) | **56 / 31 / 17.5 (`+2.0 / +2.0 / -0.5`)** | `Rimless 56□17.5` |
+| r3 | 53 / 40 / 18 | 55 / 39 / 16.5 (`+2.0 / -1.0 / -1.5`) | **54 / 40.5 / 16.5 (`+1.0 / +0.5 / -1.5`)** | `Rimless 54□16.5` |
+| r4 | 54 / 38 / 16 | 53.5 / 38 / 14.5 (`-0.5 / 0.0 / -1.5`) | **52.5 / 38.5 / 15.5 (`-1.5 / +0.5 / -0.5`)** | `Rimless 52.5□15.5` |
+| r5 | 51 / 38 / 18 | 52.5 / 37 / 20 (`+1.5 / -1.0 / +2.0`) | **53.5 / 39 / 19 (`+2.5 / +1.0 / +1.0`)** | `Rimless 53.5□19` |
+| r6 | 50 / 38 / 18 | 53 / 37.5 / 19 (`+3.0 / -0.5 / +1.0`) | **51.5 / 39.5 / 20.5 (`+1.5 / +1.5 / +2.5`)** | `Rimless 51.5□20.5` |
+| r7 | 48 / 43 / 18 | 51 / 45 / — (`+3.0 / +2.0 / 1 lens`) | **51.5 / 45 / — (`+3.5 / +2.0 / 1 lens`)** | `Rimless 51.5□18` (180 pts, 4.0°) |
+| r8 | 50 / 36 / 18 | 50 / 35.5 / 21 (`0.0 / -0.5 / +3.0`) | **49 / 36.5 / 19.5 (`-1.0 / +0.5 / +1.5`)** | `Rimless 49□19.5` |
+| r9 | 50 / 31 / 18 | 49 / 32 / — (`-1.0 / +1.0 / 1 lens`) | **49.5 / 32 / — (`-0.5 / +1.0 / 1 lens`)** | `Rimless 49.5□18` |
+| r10 | 50 / 40 / 18 | 48 / 41 / — (`-2.0 / +1.0 / 1 lens`) | **49.5 / 41.5 / — (`-0.5 / +1.5 / 1 lens`)** | `Rimless 49.5□18` |
+| **r11** | **50 / 36 / 18** | 48 / 35.5 / 21.5 (`-2.0 / -0.5 / +3.5`) | **49.5 / 36.5 / 18 (`-0.5 / +0.5 / 0.0`)** | **`Rimless 49.5□18` (180 pts, 5.0°)** |
+
+### Summary (v109 → v110)
+- **Rimless MAE (11 photos):** **A `1.59 → 1.36 mm`** (`4/11 → 6/11 ≤ 1 mm`), **DBL `1.81 → 1.19 mm`** (`1/8 → 4/8 ≤ 1 mm`), **B `0.77 → 1.09 mm`** (`9/11 → 7/11 ≤ 1 mm`). Auto-detection: **11/11** (`0 toTap`).
+- **24 regular photos verification (`after_v110.json` vs `after_v109.json`):** **`DIFFS = 0`** (100% identical across all 24 photos).
+- **Next follow-up:** investigate why **B MAE rose from `0.77` to `1.09 mm`** (`+0.5..+1.5 mm` taller across several lenses) and restore `B MAE ≤ 0.8 mm` while keeping v110's nasal/shape accuracy.
