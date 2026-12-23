@@ -2837,17 +2837,17 @@ async function cardMeasure(file, pre){
       });
       const dg = window.__rimlessWorker || {}, dgTxt = dg.ok ? ` (${dg.threads} ${dg.threads > 1 ? 'أنوية' : 'نواة'} • GPU ${dg.gpu === 'ok' ? '✓' : '✗'} • WebView ${dg.chrome})` : '';
       let t0 = startEst('🔍 بحدد عدسات الرملس…' + dgTxt, 5, 48); await tick();
-      let seg = await rm.segment(Rc, roi), res = rm.lensesFromMask(seg.mask, seg.S, roi, sR, { matW:Rc.width });
+      let seg = await rm.segment(Rc, roi, { needMask:false }), res = await rm.lensesFromMaskAsync(seg, roi, sR, { matW:Rc.width });
       window.__rimDur = Math.max(1500, performance.now() - t0);
       // 2nd look, zoomed on the frame: the model sees the edges much better when the glasses fill the picture
-      const mb = res && res.lenses.length >= 2 ? null : rm.maskBox(seg.mask, seg.S, roi);
+      const mb = res && res.lenses.length >= 2 ? null : seg.box;
       if ((res && res.lenses.length >= 2) || mb){ const m2 = 14 * sR, xs = res && res.lenses.length >= 2 ? res.lenses.flatMap(l => [l.x0, l.x1]) : [mb.x0, mb.x1], ys = res && res.lenses.length >= 2 ? res.lenses.flatMap(l => l.pts.map(p => p[1])) : [mb.y0, mb.y1];
         const r2 = { x0:Math.max(roi.x0, Math.min(...xs) - m2), x1:Math.min(roi.x1, Math.max(...xs) + m2), y0:Math.max(roi.y0, Math.min(...ys) - m2), y1:Math.min(roi.y1, Math.max(...ys) + m2) };
         if ((r2.x1 - r2.x0) * (r2.y1 - r2.y0) < 0.6 * (roi.x1 - roi.x0) * (roi.y1 - roi.y0)){
           t0 = startEst('🔍 بقرّب على الفريم وبدقق الحواف…', 50, 96); await tick();
-          const seg2 = await rm.segment(Rc, r2), res2 = rm.lensesFromMask(seg2.mask, seg2.S, r2, sR, { mat:!!R.mat, matW:Rc.width }); res = res2;
+          const seg2 = await rm.segment(Rc, r2, { needMask:false }), res2 = await rm.lensesFromMaskAsync(seg2, r2, sR, { mat:!!R.mat, matW:Rc.width }); res = res2;
           window.__rimDur = Math.max(1500, performance.now() - t0); }
-        else if (R.mat) res = rm.lensesFromMask(seg.mask, seg.S, roi, sR, { mat:true, matW:Rc.width }); }
+        else if (R.mat) res = await rm.lensesFromMaskAsync(seg, roi, sR, { mat:true, matW:Rc.width }); }
       clearInterval(pTimer); bar.set(100);
       if (!res) return false;
       // ensure 3D view renders as Rimless (never Plastic); reset stale DBL when only 1 lens was found
@@ -3122,11 +3122,11 @@ async function traceFrame(file){
       await rm.loadRimless(p => { note.textContent = `⬇️ بنزّل موديل الرملس مرة واحدة… ${Math.round(p * 100)}%`; });
       const dg = window.__rimlessWorker || {}; window.__rimDiagTxt = dg.ok ? ` (${dg.threads} ${dg.threads > 1 ? 'أنوية' : 'نواة'} • GPU ${dg.gpu === 'ok' ? '✓' : '✗'} • WebView ${dg.chrome})` : '';
       note.textContent = '🔍 بحدد عدسات الرملس…' + window.__rimDiagTxt; await new Promise(r => setTimeout(r, 30));
-      const seg = await rm.segment(cvs, roi0), mb = rm.maskBox(seg.mask, seg.S, roi0);
+      const seg = await rm.segment(cvs, roi0, { needMask:false }), mb = seg.box;
       if (mb){ const sEst = (mb.x1 - mb.x0) / 135, m2 = 12 * sEst;   // no ruler here: guess the scale from the glasses' width (~135 mm)
         const r2 = { x0:Math.max(0, mb.x0 - m2), y0:Math.max(0, mb.y0 - m2), x1:Math.min(cvs.width, mb.x1 + m2), y1:Math.min(cvs.height, mb.y1 + m2) };
         note.textContent = '🔍 بقرّب على الفريم وبدقق الحواف…'; await new Promise(r => setTimeout(r, 30));
-        const seg2 = await rm.segment(cvs, r2); let res = rm.lensesFromMask(seg2.mask, seg2.S, r2, sEst) || rm.lensesFromMask(seg.mask, seg.S, roi0, sEst);
+        const seg2 = await rm.segment(cvs, r2, { needMask:false }); let res = (await rm.lensesFromMaskAsync(seg2, r2, sEst)) || (await rm.lensesFromMaskAsync(seg, roi0, sEst));
         if (res){ state.frame = 'rimless'; state.depth = FRAME_DEPTHS.rimless; if (familyOf(state.swatch) === 'plastic') state.swatch = DEFAULT_SWATCH.rimless; customRim = null;
           const pick = res.pick || res.lenses.slice().sort((a, b) => b.cx - a.cx)[0];
           lastPhoto = { img, c:[pick.cx / cvs.width, pick.cy / cvs.height] };
@@ -4121,7 +4121,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 113;
+const APP_V = 114;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

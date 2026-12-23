@@ -427,3 +427,14 @@ Whether the APK WebView exposes WebGPU is unknown → the new progress line will
 2. If threads = 1 on the phone: COI is not active in the WebView → check COOP/COEP from sw.js inside the APK.
 3. Move `lensesFromMask` post-processing (the `pass` morphology) into the worker to remove the last 0.6 s task.
 4. Tablet mode (section 12) needs no model at all → < 1 s.
+
+### Speed investigation & v114 release (Antigravity, 23 Dec 2026)
+- **Phone diag (`v113`, S23 Ultra APK):** `1 نواة • GPU ✓ • WebView 159`.
+- **Root causes found:**
+  1. **`sw.js` COOP/COEP deadlock in Chrome:** `/ai/` and `/models/` returned early in `sw.js` without `COOP`/`COEP`/`CORP` headers, causing ORT pthread sub-workers to hang indefinitely when `crossOriginIsolated === true`. Fixed by adding `Cross-Origin-Resource-Policy: same-origin` and applying `iso()` to `/ai/*.mjs` & `/ai/*.wasm` responses → Chrome now runs **4 WASM threads cleanly (`11.8 s → 4.4–4.6 s`, 2.6× faster)**.
+  2. **Android WebView COI limitation:** Chromium's Android System WebView does not support Cross-Origin Isolation / `COOP` (Chromium Issue 404645676), so the APK WebView may stay at `1 نواة` even with correct headers (to be confirmed by Ihab's `v114` diag line).
+  3. **WebGPU EP benchmark (onnxruntime-web 1.31.1 jsep, `+29.5 MB`, held back for now):** mask matches WASM (`IoU = 0.99973–0.99997` on `r1/r7/r11`), warm 1T speedup is `1.4×` (`11.11 s → 7.94 s`), cold is slower (`13.83 s`), and 4T WASM beats WebGPU (`4.22 s` vs `5.05 s`) because the int8 model has `82× ConvInteger`, `47× DynamicQuantizeLinear`, and `20× DeformConv` ops falling back to CPU. Deferred until Ihab reports the `v114` APK diag line (optional WebGPU for `1 نواة` only, or fp16 model later).
+- **Moved `lensesFromMask` post-processing into Web Worker (`ai/rimless-post.js`, `ai/rimless-worker.js`, `ai/rimless.js`, `index.html`):**
+  - Worker caches the last 3 segmentation masks, computes `maskBox` off-thread, skips transferring the 2.35 MB `mask` buffer back to the main thread (`needMask: false`), and executes `lensesFromMask` in the worker via `lensesFromMaskAsync`.
+  - Main-thread max rAF gap dropped from `~600 ms` to **`174–291 ms`**.
+- **Verification (`v114`):** `11/11` rimless photos (`r1..r11`) **0 diffs vs v111** (`MAE A 1.36 / B 1.00 / DBL 1.17`), `24/24` regular mat photos **0 diffs vs v111**, `test_ui.py` **`ERRORS: []`**, live `sw.js` COI test **`threads: 4, coi: true`**.

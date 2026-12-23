@@ -1,7 +1,9 @@
-// 🔍 Web Worker for BiRefNet-lite rimless segmentation (keeps UI thread responsive with live progress)
+// 🔍 Web Worker for BiRefNet-lite rimless segmentation + post-processing (keeps UI thread responsive)
+import { lensesFromMask, maskBox } from './rimless-post.js';
 const BASE = new URL('../models/birefnet/', import.meta.url).href;
 const PARTS = [45000000, 45000000, 45000000, 10805534], S = 768;
-let loading = null;
+let loading = null, segSeq = 0;
+const segCache = new Map();
 
 async function ensureLoaded(onProg){
   if (loading) return loading;
@@ -32,7 +34,7 @@ async function ensureLoaded(onProg){
 }
 
 self.onmessage = async e => {
-  const { id, cmd, x } = e.data || {};
+  const { id, cmd, x, gray, pad, roi, sPx, opts, segId, needMask } = e.data || {};
   try{
     if (cmd === 'load'){
       await ensureLoaded((p, phase) => self.postMessage({ id, type:'prog', p, phase }));
@@ -43,7 +45,23 @@ self.onmessage = async e => {
       const { ort, sess } = await ensureLoaded();
       const out = await sess.run({ input:new ort.Tensor('float32', x, [1, 3, S, S]) });
       const mask = new Float32Array(out.mask.data);
-      self.postMessage({ id, type:'ok', mask }, [mask.buffer]);
+      mask._pad = pad; mask._gray = gray;
+      const sid = ++segSeq;
+      segCache.set(sid, { mask, S });
+      if (segCache.size > 3) segCache.delete(segCache.keys().next().value);
+      const box = roi ? maskBox(mask, S, roi) : null;
+      if (needMask === false){
+        self.postMessage({ id, type:'ok', segId:sid, box });
+      } else {
+        const copy = new Float32Array(mask);
+        self.postMessage({ id, type:'ok', segId:sid, box, mask:copy }, [copy.buffer]);
+      }
+    } else if (cmd === 'extract'){
+      const entry = segCache.get(segId);
+      if (!entry) throw new Error('seg expired');
+      const dbgOut = { val:null };
+      const res = lensesFromMask(entry.mask, entry.S, roi, sPx, opts || {}, dbgOut);
+      self.postMessage({ id, type:'ok', res, dbg:dbgOut.val });
     }
   }catch(err){
     self.postMessage({ id, type:'err', msg:String(err && err.message || err) });
