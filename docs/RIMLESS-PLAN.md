@@ -407,3 +407,23 @@ page is the supported background.
 - Regression: the 24 mat photos DIFFS = 0, the 11 rimless mat photos unchanged.
 - Ihab needs more tablet photos of 3–4 different frames (round, rectangle,
   geometric) with their real A/B/DBL to validate before release.
+
+## 13. Speed / freeze (Claude, 23 Dec 2026, v112)
+
+Profiled r11 (auto-rimless, headless Chrome, 1 thread): before v112 the main thread had one
+**2.3 s** task (matFind + findFrames x5 filter variants, before the model) → ~10–15 s frozen on the phone.
+v112: yields inside `matFind` and a `findFramesAsync` twin (same logic, yields between passes) →
+longest main-thread task now ~0.6 s (rimless post-processing at the end). 28 mat photos: results identical
+(old vs new, same harness). Also: model prewarm 4 s after start **only if already cached**, and a
+diagnostic in the progress line: threads, COI, `navigator.gpu` adapter inside the worker, WebView/Chrome version.
+
+**Ihab's S23 Ultra:** Chrome → webgpureport.org = Adreno 7xx, WebGPU OK incl. dedicated workers.
+Whether the APK WebView exposes WebGPU is unknown → the new progress line will tell.
+
+**Next (Antigravity, test on the phone):**
+1. If the line shows `GPU ✓`: try `executionProviders:['webgpu','wasm']` with the jsep/webgpu bundle of
+   onnxruntime-web 1.31.1 in the worker; compare mask vs wasm (IoU ≥ 0.99) and time. int8 MatMulInteger /
+   DeformConv may fall back to CPU — measure before keeping it.
+2. If threads = 1 on the phone: COI is not active in the WebView → check COOP/COEP from sw.js inside the APK.
+3. Move `lensesFromMask` post-processing (the `pass` morphology) into the worker to remove the last 0.6 s task.
+4. Tablet mode (section 12) needs no model at all → < 1 s.
