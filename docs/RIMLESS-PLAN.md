@@ -363,3 +363,47 @@ Triggered by Ihab's phone test screenshot `E:\PROJECTES\test-photos\rimless\r12_
   - **`r9` (`r12_phone_v110`):** `49.5×32□—` (`+5.3°` tilted upside-down, `IoU_lvl 0.941`, `H_lvl 1.66 mm`) → **`50.5×31□19`** (`-0.1°` dead level, upright, **`IoU_lvl = 0.993`**, **`H_lvl = 0.13 mm`**, both lenses paired!).
   - **Rimless sizes (11 photos):** `A MAE 1.36`, `B MAE 1.09 → 1.00 mm`, `DBL MAE 1.19 → 1.17 mm` (`9/11` paired).
   - **24 regular photos (`after_fidelity.json` vs `after_v110.json`):** **`DIFFS = 0`**, `test_ui.py` `ERRORS: []`.
+
+## 12. Tablet Backlight mode — ground truth & next step (Claude, 23 Dec 2026)
+
+**Context.** Ihab photographs the frame lying front-face-down on an iPad that shows
+`test-photos/tablet/backlight-pad.pdf` (white 100 %, mm rulers, 4 L-corner marks).
+The lens edge shows as a thin dark line all the way round. Antigravity's prototype
+(`proto_tablet.py`, kept outside the repo) finds the 4 L-corners → homography,
+traces the dark ridge, removes the gold metal/pads, fuses both lenses by mirror
+symmetry and keeps sharp corners (7-corner master). Shape by eye: excellent.
+
+**Ground truth (measured by Ihab with a ruler, 23 Dec):** A = 50.0, B = 39.5–40, DBL = 18.0.
+
+**Prototype ratios (t1_white.jpg):** on the PDF ruler the lens is 104 × 80 and the
+bridge 36 units → B/A = 0.769, DBL/A = 0.346. With the true sizes the scale is
+2.00 for B (80/40) and DBL (36/18) but **2.08 for A (104/50)**.
+→ B and DBL are right; **A is ~4 % (~2 mm) too wide, horizontally only.**
+
+**Hypotheses to test (in this order):**
+1. *Edge band taken on the wrong side.* Zoom on t1_white shows a double dark line
+   + a light ghost band on the nasal side (bevel / edge thickness seen through
+   the lens), and a single thin line on the temporal side. If the contour takes
+   the outer line of the nasal band it widens A only. Test: on the nasal and
+   temporal sides use the inner-most dark line (or the band centre) and re-measure.
+2. *Perspective of raised edges.* Lying front-down, the convex front touches the
+   screen at the centre; the temporal edges sit ~2–3 mm above the screen (sag
+   for base ≈4 over r = 25 mm). Points far from the camera axis shift outward by
+   x·h/D. Estimate h from sag and D from the homography; expected effect is
+   ~0.5–1 mm on A, near zero on DBL. Correct radially from the camera centre.
+3. Wrap / face-form: lenses not parallel to the screen → edge thickness projects
+   on left/right sides only. Check with a second frame that has a flat front.
+
+**Acceptance:** t1_white gives A 50 ± 0.5, B 39.5–40 ± 0.5, DBL 18 ± 0.5, corners
+still sharp, L↔R mean ≤ 0.3 mm. Stripes pages (t2–t4) are dropped — the white
+page is the supported background.
+
+**After acceptance — bring it into the app (one release):**
+- New entry "📱 تصوير على التابلت" next to the mat camera; auto-detect the 4 L-corners.
+- Scale: ask once for A from the temple (or a one-time per-tablet calibration:
+  user measures the displayed 100 mm ruler); store per tablet.
+- Use the classic ridge path (no BiRefNet) on this background; keep the mirror
+  fusion and corner-preserving smoothing; send the contour to 3D as is (≥128 pts).
+- Regression: the 24 mat photos DIFFS = 0, the 11 rimless mat photos unchanged.
+- Ihab needs more tablet photos of 3–4 different frames (round, rectangle,
+  geometric) with their real A/B/DBL to validate before release.
