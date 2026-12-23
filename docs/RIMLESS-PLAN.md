@@ -408,6 +408,27 @@ page is the supported background.
 - Ihab needs more tablet photos of 3–4 different frames (round, rectangle,
   geometric) with their real A/B/DBL to validate before release.
 
+### Implemented results (v115 — verified on all 9 tablet frames + 24 regular + 11 rimless mat photos)
+- **Module & UI (`ai/tablet-measure.js`, `index.html`):**
+  - New **📱 تصوير على التابلت** entry in the "شكل العدسة" photo tab (camera + gallery, `A` from temple with `±0.5` stepper, plus optional one-time per-tablet 100 mm ruler calibration saved in `localStorage`).
+  - Auto-detects the backlit iPad screen, active page (supports **both** white Page 1 and striped Page 2 of `backlight-pad.pdf`), and coupled 4 L-corner quad (`265/178 = 1.4888`) → OpenCV homography (`6 px/mm`) → zero-blur phase-tracked vertical stripe cancellation → hardware/glare masking + dark-bevel ridge + dual-lens polar DP (`thrOut = 0.54`) → sub-pixel mirror symmetry fusion (`L↔R med = 0.09–0.28 mm`) → corner-preserving polyline/conic-arc reconstruction (`chordSag < 0.30 mm`, `midValidFrac ≥ 0.70`, zero corner-pinch on curved segments) → pinhole perspective unprojection (`fRatio = 0.665`, `baseR = 120 mm`, `wrap = 7.5°`) → 180-pt contour passed straight to 3D (`keepCorners: true`, skipping `smoothOutline`) with `Rimless` 3D lock in `1.8–2.6 s` (no BiRefNet).
+- **Real-app results across all 9 frames (`t1_white` + `f1..f8`, overlays + 3D in `E:\PROJECTES\test-photos\tablet\app_overlays\`):**
+
+| photo | GT (`A / B / DBL`) | App raw `B` (err) | App raw `DBL` (err) | 3D snapped (`0.5 mm`) | `L↔R med` | time |
+|---|---|---|---|---|---|---|
+| `t1_white.jpg` | `50 / 39.75 / 18` | `39.25` (`-0.50`) | `17.12` (`-0.88`) | `50 × 39.5 □ 17` | `0.28 mm` | `1.8 s` |
+| `f1_50-19.5-40.jpg` | `50 / 40 / 19.5` | `39.45` (`-0.55`) | `19.77` (`+0.27`) | `50 × 39.5 □ 20` | `0.27 mm` | `2.6 s` |
+| `f2_50-20-38.2.jpg` | `50 / 38.2 / 20` | `38.17` (`-0.03`) | `19.69` (`-0.31`) | `50 × 38 □ 19.5` | `0.15 mm` | `2.3 s` |
+| `f3_50-20-36.jpg` | `50 / 36 / 20` | `35.46` (`-0.54`) | `19.64` (`-0.36`) | `50 × 35.5 □ 19.5` | `0.21 mm` | `2.3 s` |
+| `f4_50-19-37.jpg` | `50 / 37 / 19` | `36.94` (`-0.06`) | `18.98` (`-0.02`) | `50 × 37 □ 19` | `0.22 mm` | `2.4 s` |
+| `f5_53-19-40.jpg` | `53 / 40 / 19` | `39.74` (`-0.26`) | `19.99` (`+0.99`) | `53 × 39.5 □ 20` | `0.15 mm` | `2.4 s` |
+| `f6_50-19-31.jpg` | `50 / 31 / 19` | `31.43` (`+0.43`) | `19.13` (`+0.13`) | `50 × 31.5 □ 19` | `0.24 mm` | `2.4 s` |
+| `f7_50-19-39.3.jpg` | `50 / 39.3 / 19` | `38.51` (`-0.79`) | `18.05` (`-0.95`) | `50 × 38.5 □ 18` | `0.11 mm` | `2.4 s` |
+| `f8_48-18-43.5.jpg` | `48 / 43.5 / 18` | `43.41` (`-0.09`) | `17.38` (`-0.62`) | `48 × 43.5 □ 17.5` | `0.09 mm` | `2.4 s` |
+
+- **Summary (9/9 within `±1.0 mm`):** raw **`B MAE = 0.36 mm`** (max `0.79 mm`), **`DBL MAE = 0.50 mm`** (max `0.99 mm`); 0.5 mm snapped **`B MAE = 0.36 mm`** (max `0.80 mm`), **`DBL MAE = 0.56 mm`** (max `1.00 mm`); `0` console errors; mobile S23 Ultra UI `overflow = false`.
+- **Regressions:** **24 regular mat photos `DIFFS = 0`**, **11 rimless mat photos `DIFFS = 0`** vs v114.
+
 ## 13. Speed / freeze (Claude, 23 Dec 2026, v112)
 
 Profiled r11 (auto-rimless, headless Chrome, 1 thread): before v112 the main thread had one
