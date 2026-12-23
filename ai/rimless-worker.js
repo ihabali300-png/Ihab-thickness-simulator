@@ -36,7 +36,9 @@ self.onmessage = async e => {
   try{
     if (cmd === 'load'){
       await ensureLoaded((p, phase) => self.postMessage({ id, type:'prog', p, phase }));
-      self.postMessage({ id, type:'ok', threads:self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1 });
+      let gpu = 'none';   // 🩺 diagnostic only: can this WebView run WebGPU inside a worker? (the model still runs on CPU/wasm)
+      try{ if (self.navigator && navigator.gpu){ const ad = await navigator.gpu.requestAdapter(); gpu = ad ? 'ok' : 'no-adapter'; } }catch(_){ gpu = 'error'; }
+      self.postMessage({ id, type:'ok', threads:self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1, coi:!!self.crossOriginIsolated, cores:navigator.hardwareConcurrency || 0, gpu });
     } else if (cmd === 'run'){
       const { ort, sess } = await ensureLoaded();
       const out = await sess.run({ input:new ort.Tensor('float32', x, [1, 3, S, S]) });

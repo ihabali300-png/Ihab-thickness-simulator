@@ -6,6 +6,16 @@ const PARTS = [45000000, 45000000, 45000000, 10805534], S = 768;
 let loading = null, worker = null, useWorker = true, wid = 0;
 const pending = new Map();
 
+// 🔥 warm the model up in the background, but only if it is already downloaded (never spends mobile data by itself)
+export async function prewarmRimless(){
+  try{
+    if (loading || typeof caches === 'undefined') return false;
+    const u = new URL('../models/birefnet/part3', import.meta.url).href;
+    if (!(await caches.match(u))) return false;
+    await loadRimless(null); return true;
+  }catch(e){ return false; }
+}
+export function rimlessLoading(){ return !!loading; }
 export function rimlessReady(){ return !!(loading && loading.done); }
 
 function getWorker(){
@@ -59,7 +69,9 @@ export function loadRimless(onProg){
     if (getWorker()){
       try{
         const r = await callWorker('load', {}, [], onProg);
-        window.__rimlessWorker = { ok:true, threads:r.threads || 1 };
+        const cv = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || '?';
+        window.__rimlessWorker = { ok:true, threads:r.threads || 1, coi:!!r.coi, cores:r.cores || 0, gpu:r.gpu || 'none', chrome:cv };
+        try{ localStorage.setItem('ihabRimDiag', JSON.stringify(window.__rimlessWorker)); }catch(_){}
         loading.done = true; return { worker:true };
       }catch(e){ console.warn('rimless worker fallback:', e); useWorker = false; if (worker){ try{ worker.terminate(); }catch(_){} worker = null; } }
     }
