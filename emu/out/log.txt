@@ -35,3 +35,39 @@ old_apk_new_page pid after photo 3690
     I/ActivityManager(  522): Process com.google.android.gms.persistent (pid 1426) has died: fg  BFGS
     I/ActivityManager(  522): Process com.google.android.gms (pid 1476) has died: fg  BFGS
     I/ActivityManager(  522): Process com.google.android.gms.ui (pid 4355) has died: fg  SVC 
+install new Performing Streamed Install
+Success
+page v 117 UA Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 IHABApk
+new_apk_old_page allow tapped: True
+new_apk_old_page top: topResumedActivity=ActivityRecord{c0671b0 u0 com.android.camera2/com.android.camera.CaptureActivity t9} pid 6244 -> 6244
+new_apk_old_page note: ⚠️ مش شايف صفحة التابلت كاملة — لازم الزوايا الأربعة والمسطرة يبانوا في الصورة
+new_apk_old_page pid after photo 6244
+--- new_apk_old_page pid='6244'
+    I/AndroidRuntime( 6474): Leaving lock profiling enabled
+    D/AndroidRuntime( 6474): Calling main entry com.android.commands.uiautomator.Launcher
+    D/AndroidRuntime( 6474): Shutting down VM
+    D/AndroidRuntime( 6493): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+    I/AndroidRuntime( 6493): Using default boot image
+    I/AndroidRuntime( 6493): Leaving lock profiling enabled
+    D/AndroidRuntime( 6493): Calling main entry com.android.commands.uiautomator.Launcher
+    D/AndroidRuntime( 6493): Shutting down VM
+    D/AndroidRuntime( 6526): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+    I/AndroidRuntime( 6526): Using default boot image
+    I/AndroidRuntime( 6526): Leaving lock profiling enabled
+    D/AndroidRuntime( 6526): Calling main entry com.android.commands.uiautomator.Launcher
+    D/AndroidRuntime( 6526): Shutting down VM
+    D/AndroidRuntime( 6543): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+    I/AndroidRuntime( 6543): Using default boot image
+    I/AndroidRuntime( 6543): Leaving lock profiling enabled
+    D/AndroidRuntime( 6543): Calling main entry com.android.commands.uiautomator.Launcher
+    D/AndroidRuntime( 6543): Shutting down VM
+    D/AndroidRuntime( 6562): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+    I/AndroidRuntime( 6562): Using default boot image
+    I/AndroidRuntime( 6562): Leaving lock profiling enabled
+    D/AndroidRuntime( 6562): Calling main entry com.android.commands.uiautomator.Launcher
+    D/AndroidRuntime( 6562): Shutting down VM
+    D/AndroidRuntime( 6611): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+    I/AndroidRuntime( 6611): Using default boot image
+    I/AndroidRuntime( 6611): Leaving lock profiling enabled
+    D/AndroidRuntime( 6611): Calling main entry com.android.commands.uiautomator.Launcher
+    D/AndroidRuntime( 6611): Shutting down VM
