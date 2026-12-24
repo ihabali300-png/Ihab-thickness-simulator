@@ -108,3 +108,23 @@ new_apk_new_page pid after photo 6785
     I/AndroidRuntime( 7154): Leaving lock profiling enabled
     D/AndroidRuntime( 7154): Calling main entry com.android.commands.uiautomator.Launcher
     D/AndroidRuntime( 7154): Shutting down VM
+page v 117 UA Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 IHABApk
+p12 12 MP -> {"mb":0.385137,"ms":6045.199999999953,"reason":"مش شايف صفحة التابلت كاملة — لازم الزوايا الأربعة والمسطرة يبانوا في الصورة"} pid 7242 -> 7242
+--- p12 pid='7242'
+    D/AndroidRuntime( 7229): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+    I/AndroidRuntime( 7229): Using default boot image
+    I/AndroidRuntime( 7229): Leaving lock profiling enabled
+    D/AndroidRuntime( 7229): Calling main entry com.android.commands.monkey.Monkey
+    I/AndroidRuntime( 7229): VM exiting with result code 0.
+    I/chromium( 7271): [INFO:modulator_impl_base.cc(135)] "Import Map: \"three/addons/environments/RoomEnvironment.js\" matches with \"three/addons/\" and is mapped to https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js"
+page v 117 UA Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Mobile Safari/537.36 IHABApk
+p50 50 MP -> {"mb":0.850024,"ms":6046,"reason":"مش شايف صفحة التابلت كاملة — لازم الزوايا الأربعة والمسطرة يبانوا في الصورة"} pid 7379 -> 7379
+--- p50 pid='7379'
+    D/AndroidRuntime( 7365): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+    I/AndroidRuntime( 7365): Using default boot image
+    I/AndroidRuntime( 7365): Leaving lock profiling enabled
+    D/AndroidRuntime( 7365): Calling main entry com.android.commands.monkey.Monkey
+    I/AndroidRuntime( 7365): VM exiting with result code 0.
+    I/chromium( 7405): [INFO:modulator_impl_base.cc(135)] "Import Map: \"three/addons/environments/RoomEnvironment.js\" matches with \"three/addons/\" and is mapped to https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/environments/RoomEnvironment.js"
+mem TOTAL    70408    37508    11600        0   228636    34190    26163     3958
+           TOTAL PSS:    70408            TOTAL RSS:   228636      TOTAL SWAP (KB):        0
