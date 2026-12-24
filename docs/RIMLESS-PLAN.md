@@ -459,3 +459,13 @@ Whether the APK WebView exposes WebGPU is unknown → the new progress line will
   - Worker caches the last 3 segmentation masks, computes `maskBox` off-thread, skips transferring the 2.35 MB `mask` buffer back to the main thread (`needMask: false`), and executes `lensesFromMask` in the worker via `lensesFromMaskAsync`.
   - Main-thread max rAF gap dropped from `~600 ms` to **`174–291 ms`**.
 - **Verification (`v114`):** `11/11` rimless photos (`r1..r11`) **0 diffs vs v111** (`MAE A 1.36 / B 1.00 / DBL 1.17`), `24/24` regular mat photos **0 diffs vs v111**, `test_ui.py` **`ERRORS: []`**, live `sw.js` COI test **`threads: 4, coi: true`**.
+
+## 14. Tablet mode rewritten (Claude, 24 Dec 2026, v116)
+v115 was tuned on 9 photos of the same session and failed on a new frame. Replaced completely.
+- `ai/tablet-trace.js` (pure JS, no OpenCV/AI model), `ai/tablet-worker.js` (off the main thread), `ai/tablet-measure.js` (app API).
+- Page: L marks propose, all ruler ticks + L arms must agree (real pages score 0.86-0.98, wrong ones < 0.75) or the app says the page is not visible. Never guesses a corner. Twisted (±8°) and sideways photos handled.
+- Outline: thin-line evidence in 16 directions, stripes removed, metal neutral; best closed loop (circular DP) on both mirrored lenses together; per-lens affine fit; sub-pixel snap; corners kept; hardware wiggles bridged.
+- Size without typing: page mm ÷ (lit screen width in page mm × 0.00669); A optional. A typed A teaches this tablet's factor (median of last 5, localStorage `ihab_tab_fix`). Constants come from one tablet (Ihab's iPad); another tablet needs one typed A.
+- Real photos (12, ruler sizes): A error 0-1.5 mm, B 0-1.8 mm, DBL 0-1.5 mm.
+- Unseen-shape test (`tools/tablet-lab`): the lens in a real photo is reshaped (edge, glare, metal stay real) + new angle/exposure/blur. Final set of 6 shapes × 4 photos, never used for tuning: 98th-percentile outline error ≤ 1.2 mm on 7/24 (v115) → 22/24 (v116); 7 of 24 failed outright in v115, none in v116.
+- **Rule: no change to the tracer ships without new shapes it was not tuned on.** Real new-frame photos are still the final judge. Test photos stay outside the repo.

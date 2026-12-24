@@ -220,11 +220,6 @@
   .tab-step{ display:flex; align-items:center; gap:6px; direction:ltr; }
   .tab-step button{ width:36px; height:36px; border-radius:9px; border:1px solid #38bdf866; background:#0d2c3f; color:#e0f2fe; font-size:18px; font-weight:800; cursor:pointer; touch-action:manipulation; }
   .tab-step input{ width:64px; height:36px; text-align:center; border-radius:9px; border:1px solid #38bdf866; background:#030e15; color:#fff; font-family:Consolas, monospace; font-size:16px; font-weight:800; }
-  .tab-cal{ font-size:11.5px; color:#93c5fd; background:rgba(0,0,0,.22); border:1px dashed #38bdf844; border-radius:11px; padding:8px 10px; }
-  .tab-cal summary{ cursor:pointer; font-weight:700; color:#bae6fd; }
-  .tab-cal .in{ margin-top:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  .tab-cal input{ width:70px; height:32px; text-align:center; border-radius:8px; border:1px solid #38bdf855; background:#030e15; color:#fff; font-family:Consolas, monospace; font-size:14px; }
-  .tab-cal button{ height:32px; padding:0 10px; border-radius:8px; border:1px solid #38bdf866; background:#0d2c3f; color:#e0f2fe; font-size:12px; cursor:pointer; }
   .tab-btns{ display:flex; flex-direction:column; gap:8px; }
   .tab-tip{ font-size:11px; color:#94a3b8; line-height:1.5; margin:0; }
   .sh-tools{ display:flex; gap:7px; flex-wrap:wrap; justify-content:flex-start; width:100%; }
@@ -1365,7 +1360,7 @@ function renderShapes(){
       </button>
       <button type="button" class="sh-cta tab" id="tabletBtn">
         <span class="ic">📱</span>
-        <span class="tx"><span class="tt">تصوير على التابلت</span><span class="sb">للرملس على شاشة iPad منوّرة — سريع وبدقة الزوايا</span></span>
+        <span class="tx"><span class="tt">تصوير على التابلت</span><span class="sb">للرملس على شاشة التابلت — الشكل والمقاس تلقائي</span></span>
         <span class="arw" dir="ltr" aria-hidden="true">‹</span>
       </button>
       <label class="sh-cta gal">
@@ -1969,6 +1964,7 @@ const REREAD_FILTERS = ['none', 'saturate(3) contrast(1.8) brightness(0.75)', 'b
   'contrast(2.4)', 'brightness(0.35) contrast(4)', 'grayscale(1) brightness(0.5) contrast(4.5)', 'saturate(4) brightness(0.6) contrast(2.6)', 'invert(1) grayscale(1) contrast(2.5)'];
 async function reTrace(opts = {}){
   if (!lastPhoto) return;
+  if (lastPhoto.tablet) return runTabletMeasure(lastPhoto.tablet, { A:lastPhoto.A });
   const btn = $('reTrace'), note = $('shNote'), P = lastPhoto, img = P.img, n = REREAD_FILTERS.length;
   if (btn){ btn.disabled = true; btn.style.opacity = .75; }
   const prog = i => { const t = `🔄 بعيد القراءة… ${Math.round(i / n * 100)}%`; if (btn) btn.textContent = t; if (note) note.textContent = t; };
@@ -3128,32 +3124,20 @@ async function saveShot(file, quiet){
 function alertNote(t){ const n = $('shNote'); if (n) n.textContent = t; }
 function setShTabPhoto(){ if (shTab !== 'photo'){ shTab = 'photo'; renderShapes(); } }
 let tabletMod = null;
-const TAB_CAL_KEY = 'ihab_tab_cal_mm';
-function getTabCalMM(){ const v = parseFloat(localStorage.getItem(TAB_CAL_KEY) || ''); return (v >= 30 && v <= 180) ? v : 0; }
+const TAB_FIX_KEY = 'ihab_tab_fix';   // learned from sizes he types: real A ÷ measured A (this tablet's own scale)
+localStorage.removeItem('ihab_tab_cal_mm');
+function tabFix(){ try{ const v = JSON.parse(localStorage.getItem(TAB_FIX_KEY) || '[]').slice().sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 1; }catch(e){ return 1; } }
+function learnTabFix(r){ if (!(r > 0.6 && r < 1.7)) return; try{ const v = JSON.parse(localStorage.getItem(TAB_FIX_KEY) || '[]'); v.push(+r.toFixed(4)); localStorage.setItem(TAB_FIX_KEY, JSON.stringify(v.slice(-5))); }catch(e){} }
 function openTabletModal(){
   const old = document.querySelector('.tab-ov'); if (old) old.remove();
-  const cal = getTabCalMM();
   const ov = document.createElement('div'); ov.className = 'tab-ov';
   ov.innerHTML = `<div class="tab-box">
-    <div class="tab-hd"><h3>📱 تصوير على التابلت (Backlight)</h3><button type="button" class="tab-x" id="tabX">✕</button></div>
-    <p class="tab-tip">حط النظارة وشها لتحت على شاشة التابلت (صفحة backlight-pad.pdf) والـ pads مضمومة، وصوّر من فوق مباشرة بحيث علامات الزوايا الأربعة (L) تبان.</p>
+    <div class="tab-hd"><h3>📱 تصوير على التابلت</h3><button type="button" class="tab-x" id="tabX">✕</button></div>
+    <p class="tab-tip">حط النظارة وشها لتحت على صفحة التابلت، وصوّر من فوق بحيث الزوايا الأربعة وحواف الشاشة السودا يبانوا. الشكل والمقاسات بيطلعوا لوحدهم.</p>
     <div class="tab-row">
-      <label for="tabA">مقاس A من الذراع (مم)</label>
-      <div class="tab-step">
-        <button type="button" id="tabAM">−</button>
-        <input type="number" id="tabA" min="40" max="65" step="0.5" value="${state.A}">
-        <button type="button" id="tabAP">+</button>
-      </div>
+      <label for="tabA">مقاس A لو عارفه (اختياري)</label>
+      <div class="tab-step"><input type="number" id="tabA" min="40" max="65" step="0.5" inputmode="decimal" placeholder="تلقائي"></div>
     </div>
-    <details class="tab-cal"${cal ? ' open' : ''}>
-      <summary>📏 معايرة التابلت مرة واحدة (اختياري)${cal ? ` — مفعّلة (${cal} مم)` : ''}</summary>
-      <div class="in">
-        <span>قِس مسطرة الـ 100 مم على شاشة التابلت بمسطرة حقيقية واكتب الرقم:</span>
-        <input type="number" id="tabCal" min="30" max="180" step="0.5" placeholder="مثلاً 54.5" value="${cal || ''}">
-        <button type="button" id="tabCalSave">حفظ</button>
-        ${cal ? '<button type="button" id="tabCalClr">إلغاء</button>' : ''}
-      </div>
-    </details>
     <div class="tab-btns">
       <label class="sh-cta cam">
         <span class="ic">📷</span>
@@ -3174,82 +3158,46 @@ function openTabletModal(){
   ov.addEventListener('click', e => { if (e.target === ov) close(); });
   ov.querySelector('#tabX').onclick = close;
   const aIn = ov.querySelector('#tabA');
-  const bumpA = d => { const v = snap((parseFloat(aIn.value) || state.A) + d, 0.5, 40, 65); aIn.value = v; };
-  ov.querySelector('#tabAM').onclick = () => bumpA(-0.5);
-  ov.querySelector('#tabAP').onclick = () => bumpA(+0.5);
-  const calIn = ov.querySelector('#tabCal');
-  ov.querySelector('#tabCalSave').onclick = () => {
-    const v = parseFloat(calIn.value);
-    if (v >= 30 && v <= 180){ localStorage.setItem(TAB_CAL_KEY, String(v)); ov.querySelector('.tab-cal summary').textContent = `📏 معايرة التابلت مرة واحدة (اختياري) — مفعّلة (${v} مم)`; }
-    else { localStorage.removeItem(TAB_CAL_KEY); ov.querySelector('.tab-cal summary').textContent = '📏 معايرة التابلت مرة واحدة (اختياري)'; }
-  };
-  const clrBtn = ov.querySelector('#tabCalClr');
-  if (clrBtn) clrBtn.onclick = () => { localStorage.removeItem(TAB_CAL_KEY); calIn.value = ''; ov.querySelector('.tab-cal summary').textContent = '📏 معايرة التابلت مرة واحدة (اختياري)'; clrBtn.remove(); };
   const onPick = e => {
     const file = e.target.files && e.target.files[0]; if (!file) return;
-    const A = parseFloat(aIn.value) || state.A;
-    const calMM = getTabCalMM();
-    close();
-    runTabletMeasure(file, { A, calMM });
+    const A = parseFloat(aIn.value) || 0; close(); runTabletMeasure(file, { A });
   };
   ov.querySelector('#tabCamIn').addEventListener('change', onPick);
   ov.querySelector('#tabGalIn').addEventListener('change', onPick);
 }
 async function runTabletMeasure(file, opts = {}){
   if (!file) return null;
-  setShTabPhoto();
-  lastShot = file;
-  const note = $('shNote');
+  setShTabPhoto(); lastShot = file;
+  const say = t => { const n = $('shNote'); if (n) n.textContent = t; };
   try{
-    note.textContent = '📱 بجهّز قراءة صورة التابلت…'; await new Promise(r => setTimeout(r, 30));
-    cardMod = cardMod || await import('./ai/card-measure.js');
+    say('📱 برسم العدسة وبقيسها…'); await new Promise(r => setTimeout(r, 30));
     tabletMod = tabletMod || await import('./ai/tablet-measure.js');
-    const cv = await cardMod.loadCV();
     const imgEl = new Image(), imgUrl = URL.createObjectURL(file);
     try{ await new Promise((ok, er) => { imgEl.onload = ok; imgEl.onerror = er; imgEl.src = imgUrl; }); } finally { URL.revokeObjectURL(imgUrl); }
-    const useCal = opts.calMM && opts.calMM >= 30 && opts.calMM <= 180;
-    const A_in = (opts.A && opts.A > 35 && opts.A < 70) ? opts.A : state.A;
-    const res = await tabletMod.measureTablet(cv, imgEl, {
-      A: A_in,
-      makeDebugOverlay: !!opts.makeDebugOverlay,
-      onProgress: msg => { note.textContent = msg; }
-    });
-    if (!res || !res.ok){
-      window.__tabletRes = res || { ok:false, reason:'error' };
-      note.textContent = '⚠️ ' + (res && res.reason ? res.reason : 'مقدرتش أحدد العدسات على التابلت — جرّب تصوّر تاني من فوق');
-      return res;
-    }
-    const scale = useCal ? (opts.calMM / 100) : 0;
-    const A_val = useCal ? (res.wPdfMM * scale) : A_in;
-    const B_val = useCal ? (res.hPdfMM * scale) : (A_val * res.bOverA);
-    const DBL_val = res.dblOverA !== null ? (useCal ? (res.dblPdfMM * scale) : (A_val * res.dblOverA)) : null;
-    state.frame = 'rimless';
-    state.depth = FRAME_DEPTHS.rimless;
+    const res = await tabletMod.measureTablet(imgEl, { turns:!opts.quiet });
+    if (!res.ok){ window.__tabletRes = res; if (!opts.quiet) say('⚠️ ' + res.reason); return res; }
+    const typed = opts.A > 35 && opts.A < 70, A_val = typed ? opts.A : res.A * tabFix();
+    if (typed) learnTabFix(opts.A / res.A);
+    const B_val = A_val * res.bOverA, DBL_val = A_val * res.dblOverA;
+    state.frame = 'rimless'; state.depth = FRAME_DEPTHS.rimless;
     if (familyOf(state.swatch) === 'plastic') state.swatch = DEFAULT_SWATCH.rimless;
     customRim = null; customBridge = null;
-    state.A = snap(A_val, 0.5, 44, 62);
-    state.B = snap(B_val, 0.5, 26, 50);
-    if (DBL_val !== null && DBL_val > 10 && DBL_val < 26) state.DBL = snap(DBL_val, 0.5, 12, 24);
-    else state.DBL = 18;
+    state.A = snap(A_val, 0.5, 44, 62); state.B = snap(B_val, 0.5, 26, 50); state.DBL = snap(DBL_val, 0.5, 12, 24);
     customPreview = res.preview;
     const rL = res.rightLens;
-    lastPhoto = { img:{ cv:res.rectCv }, c:[rL.cx / res.rectCv.width, rL.cy / res.rectCv.height], q:0.99 };
+    lastPhoto = { tablet:file, A:typed ? opts.A : 0, img:{ cv:res.rectCv }, c:[rL.cx / res.rectCv.width, rL.cy / res.rectCv.height], q:0.99 };
     lastTrace = { cx:rL.cx, cy:rL.cy, hw:rL.wPx / 2, hh:rL.hPx / 2, mirror:false, flipY:false, rot:res.rot, cv:res.rectCv };
-    const msg = `📱 تم ✓ تابلت: A ${state.A} • B ${state.B}${DBL_val !== null ? ` • DBL ${state.DBL}` : ''} مم (${(res.ms / 1000).toFixed(1)} ث)`;
-    useTrace({ pts:res.pts, quality:0.99, aspect:0, corners:res.corners[0], keepCorners:true }, msg);
-    window.__tabletRes = {
-      ok:true, A_est:+A_val.toFixed(2), B_est:+B_val.toFixed(2), DBL_est:DBL_val !== null ? +DBL_val.toFixed(2) : null,
-      A_snap:state.A, B_snap:state.B, DBL_snap:state.DBL,
-      bOverA:+res.bOverA.toFixed(4), dblOverA:res.dblOverA !== null ? +res.dblOverA.toFixed(4) : null,
-      lAspect:res.lAspect, stripePeriod:res.stripePeriod, rotDeg:res.rotDeg,
-      corners:res.corners, symStats:res.symStats, nLenses:res.nLenses, nPts:res.pts.length, ms:res.ms,
-      preview:res.preview
-    };
+    let msg = `📱 تم ✓ A ${state.A} • B ${state.B} • DBL ${state.DBL} مم${typed ? '' : ' (قياس تلقائي)'} — ${(res.ms / 1000).toFixed(1)} ث`;
+    if (res.weak) msg = '⚠️ الحافة مش واضحة كفاية — راجع الخط الأخضر على الصورة، ولو مش ماشي على العدسة صوّر تاني من فوق. ' + msg;
+    else if (!typed && !res.scaleSeen) msg += ' — حواف الشاشة السودا مش باينة، راجع A من الذراع';
+    useTrace({ pts:res.pts, quality:0.99, aspect:0, corners:res.corners, keepCorners:true }, msg);
+    window.__tabletRes = { ok:true, A_est:+A_val.toFixed(2), B_est:+B_val.toFixed(2), DBL_est:+DBL_val.toFixed(2), A:state.A, B:state.B, DBL:state.DBL,
+      corners:res.corners, conf:+res.conf.toFixed(3), cov:+res.cov.toFixed(3), weak:res.weak, scaleSeen:res.scaleSeen, turn:res.turn, ms:Math.round(res.ms), pts:res.pts, preview:res.preview, outlines:res.outlines, page:res.page };
     return window.__tabletRes;
   }catch(e){
     console.error('tabletMeasure', e);
-    window.__tabletRes = { ok:false, reason:String(e && e.message || e) };
-    note.textContent = '⚠️ حصل خطأ في قراءة صورة التابلت — جرّب تاني';
+    window.__tabletRes = { ok:false, code:'error', reason:String(e && e.message || e) };
+    if (!opts.quiet) say('⚠️ حصل خطأ في قراءة صورة التابلت — جرّب تاني');
     return window.__tabletRes;
   }
 }
@@ -3264,6 +3212,7 @@ async function traceFrame(file){
     cardMod = cardMod || await import('./ai/card-measure.js'); const cv = await cardMod.loadCV();
     const raw = await loadImageData(file, 2400), M = cardMod.findMat(cv, raw.cv);
     if (M){ note.textContent = '📄 لقيت ورقة القياس — هقيس بيها'; return cardMeasure(file, { raw, M }); }
+    { const T = await runTabletMeasure(file, { quiet:true }); if (T && (T.ok || T.code === 'frame')){ if (!T.ok) note.textContent = '⚠️ ' + T.reason; return; } }   // 📱 tablet page in the photo → tablet way, whichever button took it
     const C = cardMod.findCard(cv, raw.cv);
     if (C){ note.textContent = '💳 لقيت كارت في الصورة — هقيس بيه'; if (await cardMeasure(file, { raw, C }) !== false) return; }   // 🚫 «مفيش كارت» → normal reading
   }catch(e){ console.warn('card check skipped', e); note.textContent = '⚠️ أداة قياس الكارت متحمّلتش (محتاجة نت أول مرة) — بقرا الصورة عادي…'; await new Promise(r => setTimeout(r, 1200)); }
@@ -4279,7 +4228,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 115;
+const APP_V = 116;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
