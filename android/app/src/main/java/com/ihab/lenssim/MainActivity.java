@@ -22,6 +22,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import java.io.File;
 
@@ -33,7 +34,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pending;
     private Uri cameraUri;
     private PermissionRequest pendingPerm;
-    private static final int CAM_PERM = 42;
+    private static final int CAM_PERM = 42, SHOT_PERM = 43;
+    private Intent pendingShot;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -114,12 +116,24 @@ public class MainActivity extends Activity {
                     else { intent.setType("*/*"); intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0])); }
                     if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
-                try { startActivityForResult(intent, PICK); }
-                catch (ActivityNotFoundException e) { pending.onReceiveValue(null); pending = null; return false; }
+                // the manifest declares CAMERA, so Android throws SecurityException on ACTION_IMAGE_CAPTURE until the user grants it
+                if (cameraUri != null && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    pendingShot = intent; requestPermissions(new String[]{ Manifest.permission.CAMERA }, SHOT_PERM); return true;
+                }
+                openPicker(intent);
                 return true;
             }
         });
         if (saved != null) web.restoreState(saved); else web.loadUrl(HOME + BuildConfig.START);
+    }
+
+    private void openPicker(Intent intent) {
+        try { startActivityForResult(intent, PICK); }
+        catch (ActivityNotFoundException | SecurityException e) {
+            if (pending != null) pending.onReceiveValue(null);
+            pending = null;
+            Toast.makeText(this, "الكاميرا مش بتفتح — صوّر بكاميرا الموبايل واختار الصورة من الاستديو", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
@@ -137,6 +151,15 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == SHOT_PERM && pendingShot != null) {
+            Intent shot = pendingShot; pendingShot = null;
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) openPicker(shot);
+            else {
+                if (pending != null) pending.onReceiveValue(null);
+                pending = null;
+                Toast.makeText(this, "اسمح بالكاميرا من إعدادات التطبيق، أو اختار صورة من الاستديو", Toast.LENGTH_LONG).show();
+            }
+        }
         if (code == CAM_PERM && pendingPerm != null) {
             if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pendingPerm.grant(new String[]{ PermissionRequest.RESOURCE_VIDEO_CAPTURE });
             else pendingPerm.deny();

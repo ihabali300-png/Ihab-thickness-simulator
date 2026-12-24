@@ -3136,7 +3136,7 @@ function openTabletModal(){
     <p class="tab-tip">حط النظارة وشها لتحت على صفحة التابلت، وصوّر من فوق بحيث الزوايا الأربعة وحواف الشاشة السودا يبانوا. الشكل والمقاسات بيطلعوا لوحدهم.</p>
     <div class="tab-row">
       <label for="tabA">مقاس A لو عارفه (اختياري)</label>
-      <div class="tab-step"><input type="number" id="tabA" min="40" max="65" step="0.5" inputmode="decimal" placeholder="تلقائي"></div>
+      <div class="tab-step"><input type="number" id="tabA" style="font-family:inherit;font-size:14px;letter-spacing:0" min="40" max="65" step="0.5" inputmode="decimal" placeholder="تلقائي"></div>
     </div>
     <div class="tab-btns">
       <label class="sh-cta cam">
@@ -4223,12 +4223,43 @@ requestAnimationFrame(animate);
 window.__trace = { loadImageData, traceLens, findFrames, findLensBoxes, findFramesOne, photoVariant, REREAD_FILTERS, get last(){ return lastTrace; } };
 window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, get state(){ return state; }, get root(){ return root; }, get stats(){ return lastStats; } };
 </script>
+<script>
+/* 📷 APK: Android refuses to open the phone's camera app while this app has no camera permission (the button looked dead / the app closed
+   on phones that never used the smart camera). So: ask for the permission first, then open the camera. */
+(() => {
+  if (!/IHABApk/.test(navigator.userAgent) || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return;
+  let ok = false, busy = null;
+  const say = (t, ms = 5000) => {
+    let n = document.getElementById('camMsg');
+    if (!n){ n = document.createElement('div'); n.id = 'camMsg'; n.dir = 'rtl'; n.setAttribute('role', 'status');
+      n.style.cssText = 'position:fixed;left:14px;right:14px;bottom:24px;z-index:400;background:#071722;color:#e0f2fe;border:1.5px solid #38bdf8;border-radius:14px;padding:12px 14px;font-size:14px;font-weight:700;line-height:1.6;text-align:center'; document.body.appendChild(n); }
+    n.textContent = t; n.style.display = ''; clearTimeout(n._t); n._t = setTimeout(() => { n.style.display = 'none'; }, ms);
+  };
+  const ask = () => busy || (busy = (async () => {
+    const t0 = performance.now();
+    try{ const st = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' } }); st.getTracks().forEach(t => t.stop()); ok = true; }
+    catch(e){ const no = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+      ok = !no || (!window.IHAB && performance.now() - t0 < 400); }   // very old APK: no permission needed there
+    busy = null; return ok;
+  })());
+  window.__askCam = ask;
+  document.addEventListener('click', e => {
+    const i = e.target; if (ok || !(i instanceof HTMLInputElement) || i.type !== 'file' || !i.hasAttribute('capture')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ask().then(y => {
+      if (!y) return say('📷 إذن الكاميرا مقفول. افتح إعدادات الموبايل ← التطبيقات ← IHAB LensForm ← الأذونات ← الكاميرا ← سماح. أو صوّر بكاميرا الموبايل واختار الصورة من الاستديو.', 12000);
+      if (navigator.userActivation && !navigator.userActivation.isActive) return say('✅ الكاميرا جاهزة، دوس الزرار تاني');
+      setTimeout(() => i.click(), 30);
+    });
+  }, true);
+})();
+</script>
 <script>if(/IHABApk(?!Full)/.test(navigator.userAgent)||/[?&]apk=1/.test(location.search)){const c=document.getElementById('cardBtn');if(c)c.style.display='none';}</script>
 <div id="updToast"></div>
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 116;
+const APP_V = 117;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
