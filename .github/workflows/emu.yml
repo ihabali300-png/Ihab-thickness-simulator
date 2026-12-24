@@ -1,0 +1,40 @@
+name: Emulator camera test
+on:
+  push:
+    branches: [emu-test]
+    paths: ['emu/**', '.github/workflows/emu.yml']
+permissions:
+  contents: write
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build old (bbed8fc) and new, only change = remote debugging on
+        run: |
+          mkdir -p apks
+          build(){ sed -i 's/web = new WebView(this);/web = new WebView(this); WebView.setWebContentsDebuggingEnabled(true);/' android/app/src/main/java/com/ihab/lenssim/MainActivity.java; gradle -q -p android assembleLiteRelease --no-daemon; cp android/app/build/outputs/apk/lite/release/app-lite-release.apk apks/$1.apk; }
+          build new; git checkout -q -- android; git checkout -q bbed8fc -- android; build old; git checkout -q HEAD -- android
+      - run: sudo sh -c 'echo KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\" > /etc/udev/rules.d/99-kvm4all.rules' && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: pip install websocket-client pillow numpy
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back virtualscene
+          script: python3 emu/run.py
+      - name: Save results
+        if: always()
+        run: |
+          git config user.name emu; git config user.email emu@users.noreply.github.com
+          git add -f emu/out && git commit -qm "emulator results" && git push -q origin HEAD:emu-test
