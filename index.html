@@ -1360,7 +1360,7 @@ function renderShapes(){
       </button>
       <button type="button" class="sh-cta tab" id="tabletBtn">
         <span class="ic">📱</span>
-        <span class="tx"><span class="tt">تصوير على التابلت</span><span class="sb">للرملس على شاشة التابلت — الشكل والمقاس تلقائي</span></span>
+        <span class="tx"><span class="tt">تصوير على التابلت</span><span class="sb">لكل أنواع الفريمات — الشكل والمقاس تلقائي</span></span>
         <span class="arw" dir="ltr" aria-hidden="true">‹</span>
       </button>
       <label class="sh-cta gal">
@@ -3165,6 +3165,7 @@ function openTabletModal(){
   ov.querySelector('#tabCamIn').addEventListener('change', onPick);
   ov.querySelector('#tabGalIn').addEventListener('change', onPick);
 }
+let framePicked = false;   // he tapped a frame type himself for this pair of glasses
 async function runTabletMeasure(file, opts = {}){
   if (!file) return null;
   setShTabPhoto(); lastShot = file;
@@ -3174,25 +3175,30 @@ async function runTabletMeasure(file, opts = {}){
     tabletMod = tabletMod || await import('./ai/tablet-measure.js');
     const imgEl = new Image(), imgUrl = URL.createObjectURL(file);
     try{ await new Promise((ok, er) => { imgEl.onload = ok; imgEl.onerror = er; imgEl.src = imgUrl; }); } finally { URL.revokeObjectURL(imgUrl); }
-    const res = await tabletMod.measureTablet(imgEl, { turns:!opts.quiet });
+    const res = await tabletMod.measureTablet(imgEl, { turns:!opts.quiet, mode:framePicked && state.frame !== 'rimless' ? 'rim' : 'auto' });
     if (!res.ok){ window.__tabletRes = res; if (!opts.quiet) say('⚠️ ' + res.reason); return res; }
     const typed = opts.A > 35 && opts.A < 70, A_val = typed ? opts.A : res.A * tabFix();
     if (typed) learnTabFix(opts.A / res.A);
     const B_val = A_val * res.bOverA, DBL_val = A_val * res.dblOverA;
-    state.frame = 'rimless'; state.depth = FRAME_DEPTHS.rimless;
-    if (familyOf(state.swatch) === 'plastic') state.swatch = DEFAULT_SWATCH.rimless;
+    // the type he picked himself always wins; otherwise it comes from the photo (thickness of the dark rim)
+    const seen = { rimless:'rimless', metal:'metal', plastic:'plastic', half:'halfrim' }[res.kind] || 'rimless', keep = framePicked && state.frame !== 'rimless';
+    const type = keep ? state.frame : seen, was = state.frame; opts.pickedRimless = framePicked;
+    if (type !== was){ state.frame = type; state.depth = FRAME_DEPTHS[type]; if (familyOf(type) !== familyOf(was)) state.swatch = DEFAULT_SWATCH[type]; }
+    if (!keep) framePicked = false;
     customRim = null; customBridge = null;
     state.A = snap(A_val, 0.5, 44, 62); state.B = snap(B_val, 0.5, 26, 50); state.DBL = snap(DBL_val, 0.5, 12, 24);
     customPreview = res.preview;
     const rL = res.rightLens;
     lastPhoto = { tablet:file, A:typed ? opts.A : 0, img:{ cv:res.rectCv }, c:[rL.cx / res.rectCv.width, rL.cy / res.rectCv.height], q:0.99 };
     lastTrace = { cx:rL.cx, cy:rL.cy, hw:rL.wPx / 2, hh:rL.hPx / 2, mirror:false, flipY:false, rot:res.rot, cv:res.rectCv };
-    let msg = `📱 تم ✓ A ${state.A} • B ${state.B} • DBL ${state.DBL} مم${typed ? '' : ' (قياس تلقائي)'} — ${(res.ms / 1000).toFixed(1)} ث`;
+    let msg = `📱 تم ✓ ${{ rimless:'رملس', metal:'ميتل', plastic:'بلاستيك', halfrim:'نص إطار' }[type]} • A ${state.A} • B ${state.B} • DBL ${state.DBL} مم${typed ? '' : ' (قياس تلقائي)'} — ${(res.ms / 1000).toFixed(1)} ث`;
     if (res.weak) msg = '⚠️ الحافة مش واضحة كفاية — راجع الخط الأخضر على الصورة، ولو مش ماشي على العدسة صوّر تاني من فوق. ' + msg;
     else if (!typed && !res.scaleSeen) msg += ' — حواف الشاشة السودا مش باينة، راجع A من الذراع';
+    if (keep && seen === 'rimless') msg += ' — الصورة شكلها رملس، لو كده غيّر نوع الإطار';
+    else if (!keep && was === 'rimless' && seen !== 'rimless' && opts.pickedRimless) msg += ' — الصورة فيها إطار، فغيّرت النوع من رملس';
     useTrace({ pts:res.pts, quality:0.99, aspect:0, corners:res.corners, keepCorners:true }, msg);
     window.__tabletRes = { ok:true, A_est:+A_val.toFixed(2), B_est:+B_val.toFixed(2), DBL_est:+DBL_val.toFixed(2), A:state.A, B:state.B, DBL:state.DBL,
-      corners:res.corners, conf:+res.conf.toFixed(3), cov:+res.cov.toFixed(3), weak:res.weak, scaleSeen:res.scaleSeen, turn:res.turn, ms:Math.round(res.ms), pts:res.pts, preview:res.preview, outlines:res.outlines, page:res.page };
+      kind:res.kind, frame:type, rimMM:+res.rimMM.toFixed(2), corners:res.corners, conf:+res.conf.toFixed(3), cov:+res.cov.toFixed(3), weak:res.weak, scaleSeen:res.scaleSeen, turn:res.turn, ms:Math.round(res.ms), pts:res.pts, preview:res.preview, outlines:res.outlines, page:res.page };
     return window.__tabletRes;
   }catch(e){
     console.error('tabletMeasure', e);
@@ -3361,7 +3367,7 @@ function setAtt(k, on){
 }
 [aRow, dRow].forEach(r => ['change', 'wheelclose'].forEach(ev => r.addEventListener(ev, () => setAtt('B', true))));
 ['change', 'wheelclose'].forEach(ev => { bRow.addEventListener(ev, () => setAtt('B', false)); $('depthRow').addEventListener(ev, () => setAtt('D', false)); });
-document.querySelectorAll('#frameBtns .gbtn').forEach(btn => btn.addEventListener('click', () => { setAtt('B', true); setAtt('D', state.frame !== 'rimless'); }));
+document.querySelectorAll('#frameBtns .gbtn').forEach(btn => btn.addEventListener('click', () => { framePicked = true; setAtt('B', true); setAtt('D', state.frame !== 'rimless'); }));
 // every new customer starts with both reminders on (B always; Depth unless rimless)
 function armReminders(){ setAtt('B', true); setAtt('D', state.frame !== 'rimless'); }
 // typing any Rx value by hand also counts as "the Rx is in"
@@ -3452,7 +3458,7 @@ document.querySelectorAll('.rst').forEach(b => b.addEventListener('click', () =>
 }));
 
 // New session
-$('newBtn').addEventListener('click', () => {
+$('newBtn').addEventListener('click', () => { framePicked = false;
   shTab = null;
   setTimeout(() => { try{ setAtt('B', false); setAtt('D', false); markReview(false); }catch(e){} }, 0);
   state = structuredClone(DEFAULTS);
@@ -4259,7 +4265,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 117;
+const APP_V = 118;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

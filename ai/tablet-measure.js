@@ -21,7 +21,7 @@ export async function measureTablet(img, opts = {}){
   const t0 = performance.now(), iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.min(1, 2400 / Math.max(iw, ih));
   const cv = document.createElement('canvas'); cv.width = Math.round(iw * k); cv.height = Math.round(ih * k);
   const g = cv.getContext('2d', { willReadFrequently:true }); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, cv.width, cv.height);
-  const r = await run(g.getImageData(0, 0, cv.width, cv.height).data.buffer, cv.width, cv.height, { turns:opts.turns !== false });
+  const r = await run(g.getImageData(0, 0, cv.width, cv.height).data.buffer, cv.width, cv.height, { turns:opts.turns !== false, mode:opts.mode || 'auto' });
   if (!r.ok) return { ...r, code:r.reason, reason:REASON[r.reason] || REASON.error };
   const c = document.createElement('canvas'); c.width = r.crop.w; c.height = r.crop.h; c.getContext('2d').putImageData(new ImageData(r.crop.data, r.crop.w, r.crop.h), 0, 0);
   const pv = document.createElement('canvas'), s = (opts.previewW || 560) / c.width; pv.width = Math.round(c.width * s); pv.height = Math.round(c.height * s);

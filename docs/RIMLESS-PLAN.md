@@ -469,3 +469,12 @@ v115 was tuned on 9 photos of the same session and failed on a new frame. Replac
 - Real photos (12, ruler sizes): A error 0-1.5 mm, B 0-1.8 mm, DBL 0-1.5 mm.
 - Unseen-shape test (`tools/tablet-lab`): the lens in a real photo is reshaped (edge, glare, metal stay real) + new angle/exposure/blur. Final set of 6 shapes × 4 photos, never used for tuning: 98th-percentile outline error ≤ 1.2 mm on 7/24 (v115) → 21/24 (v116); 7 of 24 failed outright in v115, none in v116 (one page-tilt miss was fixed after this set exposed it).
 - **Rule: no change to the tracer ships without new shapes it was not tuned on.** Real new-frame photos are still the final judge. Test photos stay outside the repo.
+
+## 15. Tablet mode for every frame type (Claude + Antigravity, 25 Dec 2026, v118)
+v116/v117 forced every tablet photo to `rimless` (ignoring the picked type) and treated rims as hardware: a metal frame came out wavy.
+- `rimMaps`: signed step "lit inside → dark outside" for rims (inside must be lit 3 mm deep, so rim highlights don't count). `mix`: step + thin line for half-rim. Rimless path unchanged (12 real photos: 0 px difference).
+- Type comes from the width of the dark band (top/bottom): rimless / half / metal / plastic. A type he picked himself wins (`framePicked`, cleared by "جديد").
+- Rim frames: lens = visible opening + 0.5 mm per side.
+- Tests: own dev set 31/33 within 1 mm. Antigravity's blind exam 1: 15/24 first try, 21/24 after fixes (2 of the other 3 have shadow in the truth). Blind exam 2 (deliberately hard): 9/24 first try, 16/24 after fixes; the file rotated 90° (counted as failed by the script) works in the app.
+- Both exams have now been used for tuning: the next change needs a new one.
+- Open: clear plastic (2 of 2 clear frames failed: use the mat's dark zone), very thin bright wire rims read as rimless (~1 mm big), speed 3-10 s, **no real tablet photo of a metal/plastic frame measured with a ruler yet** (B may read 1-2 mm high: K_B was fitted on rimless only).
