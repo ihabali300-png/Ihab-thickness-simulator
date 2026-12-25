@@ -631,11 +631,25 @@ const PALETTES = {
 };
 const familyOf = f => f === 'plastic' ? 'plastic' : 'metal';
 const DEFAULT_SWATCH = { plastic:'pl_black_g', metal:'mt_gold_g', halfrim:'mt_gray_m', rimless:'mt_silver_g' };
+let photoSw = null;   // the frame's own colour, read from the tablet photo
 function findSwatch(id){
+  if (photoSw && photoSw.id === id) return photoSw;
   for (const fam of Object.values(PALETTES)) for (const row of fam) for (const s of row.items) if (s.id === id) return s;
   return null;
 }
 
+/* the page behind the frame is lit, so a see-through rim is read as "how much light passes" and an opaque one is just dark */
+function swatchFromPhoto(type, rgb, lum){
+  const plastic = type === 'plastic', L = lum[1], mx = Math.max(...rgb), mn = Math.min(...rgb), sat = mx > 0 ? (mx - mn) / mx : 0;
+  const hex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
+  if (plastic){
+    if (L > 0.42) return { id:'pl_photo', name:'لون الفريم من الصورة (شفاف)', hex:hex(rgb.map(v => Math.pow(Math.min(1, v), 3 + 12 * Math.max(0, L - 0.75)))), finish:'c' };
+    if (L < 0.2 && mx - mn < 0.07) return findSwatch('pl_black_g');
+    return { id:'pl_photo', name:'لون الفريم من الصورة', hex:hex(rgb.map(v => v * 0.7)), finish:'g' };
+  }
+  if (sat > 0.25 && rgb[0] > rgb[2]) return findSwatch(L > 0.4 ? (rgb[1] / rgb[0] > 0.76 ? 'mt_gold_g' : 'mt_rose_g') : 'mt_brown_g');
+  return findSwatch(L < 0.22 ? 'mt_black_g' : L < 0.6 ? 'mt_gray_g' : 'mt_silver_g');
+}
 function applyMaterials(){
   const metalLike = state.frame !== 'plastic';
   let sw = findSwatch(state.swatch);
@@ -705,6 +719,7 @@ const SHAPE_NAME = Object.fromEntries([...SHAPES.regular, ...SHAPES.irregular, [
 let customRim = null;    // rim width from the same photo (fraction of lens width per outline point) → plastic face like the photo
 const photoBridge = () => state.shape === 'custom' && customBridge && customBridge.top > customBridge.bot ? customBridge : null;
 let customBridge = null; // bridge from the photo: { dbl, top, bot } (top/bot in half-lens-heights, y up)
+let customRimMM = 0;     // metal / half-rim wire thickness from the photo (mm), 0 = usual
 let customEP = null;     // endpiece from the photo: { top, bot (half-heights), ext (share of lens width) }
 let customPts = null;     // lens outline traced from a frame photo (canonical: temporal = +x, y up)
 let customPreview = null; // dataURL of the crop with the traced outline
@@ -969,7 +984,7 @@ function buildEye(eye){
   if (state.showOC && !fsOn) marker(ocx, ocy, ocMat, 0.95, 5);      // customer optical centre (hidden in full screen)
 
   // ---- Rim ----
-  const rimW = type === 'plastic' ? 2.2 : (type === 'metal' ? 1.5 : 1.6);   // half-rim: slim metal top wire
+  const rimW = type === 'plastic' ? 2.2 : customRimMM && state.shape === 'custom' && type !== 'rimless' ? customRimMM : (type === 'metal' ? 1.5 : 1.6);   // half-rim: slim metal top wire
   const baseD = state.depth;                          // user-controlled frame depth (عمق الإطار)
   const ch = type === 'plastic' ? 0.5 : 0.4;
   const nIn = fullRim ? -bh + 0.05 : 0.02;           // inner face 0.05 mm clear of the lens shoulder
@@ -983,7 +998,7 @@ function buildEye(eye){
     const th = customPts.map(([x, y]) => Math.atan2((y - cy0) / hy, (x - cx0) / hx));
     const raw = C.map(p => { const t = Math.atan2(p.y / b, p.x * sgnT / a); let bi = 0, bd = 9;
       for (let m = 0; m < th.length; m++){ const d = Math.abs(Math.atan2(Math.sin(t - th[m]), Math.cos(t - th[m]))); if (d < bd){ bd = d; bi = m; } }
-      return Math.max(1.2, Math.min(9, customRim[bi] * state.A)); });
+      return Math.max(0.9, Math.min(9, customRim[bi] * state.A)); });
     rimAt = raw.map((_, i) => { let sm = 0; for (let q = -3; q <= 3; q++) sm += raw[(i + q + N) % N]; return sm / 7; });
   }
   const rimBackZ = new Array(N).fill(null);
@@ -1124,7 +1139,16 @@ function buildFrameHardware(root, eyes){
   // Bridge
   const bR = toW(eyes.R, eyes.R.pts.bridge), bL = toW(eyes.L, eyes.L.pts.bridge);
   const pb = plastic ? photoBridge() : null;
-  if (pb){
+  if (pb && pb.prof){
+    // the bridge exactly as the photo shows it: top and bottom edge at 9 stations from the middle to the rim, both sides alike
+    const hb = state.B / 2, D = Math.max(1.6, state.depth), yOf = v => (toW(eyes.R, new THREE.Vector3(0, v * hb, 0)).y + toW(eyes.L, new THREE.Vector3(0, v * hb, 0)).y) / 2;
+    const sm = pb.prof.map((p, i, a) => [p[0], ...[1, 2].map(k => { const l = a[Math.max(0, i - 1)][k], r = a[Math.min(a.length - 1, i + 1)][k]; return i === 0 ? (p[k] + r) / 2 : (l + 2 * p[k] + r) / 4; })]);
+    const at = t => { let i = 0; while (i < sm.length - 2 && sm[i + 1][0] < t) i++; const f = Math.max(0, Math.min(1, (t - sm[i][0]) / (sm[i + 1][0] - sm[i][0]))); return [1, 2].map(k => sm[i][k] + (sm[i + 1][k] - sm[i][k]) * f); };
+    const xe = Math.abs(bR.x - bL.x) / 2, xm = (bR.x + bL.x) / 2, tE = sm[sm.length - 1][0], xE = Math.max(xe, tE * state.DBL / 2), zE = (bR.z + bL.z) / 2 + 1, rows = [], n = 40, c = Math.min(0.55, D * 0.25);
+    for (let i = 0; i <= n; i++){ const u = i / n * 2 - 1, x = u * xE, t = Math.min(tE, Math.abs(x) / (state.DBL / 2)), [tp, bt] = at(t), y1 = yOf(tp), y0 = Math.min(y1 - 1.2, yOf(bt)), zf = zE + 0.35 * (1 - u * u), zb = zf - D;
+      rows.push([[y1 - c, zf], [y1 - c * 0.3, zf - c * 0.3], [y1, zf - c], [y1, zb + c], [y1 - c, zb], [y0 + c, zb], [y0, zb + c], [y0, zf - c], [y0 + c * 0.3, zf - c * 0.3], [y0 + c, zf]].map(([y, z]) => new THREE.Vector3(xm + x, y, z))); }
+    root.add(new THREE.Mesh(buildSweep(rows, false, true), frameMat));
+  } else if (pb){
     // band: height = the photo's bridge (top → bottom), depth = rim depth, slight upward arch like a moulded saddle
     const hh = Math.max(1.6, (pb.top - pb.bot) * state.B / 2) / 2, hd = Math.max(1.4, state.depth / 2);
     const bm = bR.clone().add(bL).multiplyScalar(0.5);
@@ -1950,8 +1974,8 @@ window.__ovl = () => { const L = lastTrace, ph = lastPhoto; if (!L || !ph || !cu
   g.lineJoin = 'round'; line(P, '#a3e635'); if (rim) line(O, '#fb923c'); return c.toDataURL('image/jpeg', 0.85); };
 function useTrace(tr, note){
   setTimeout(armReminders, 0);
-  customPts = tr.keepCorners ? tr.pts : smoothOutline(tr.pts); customRim = tr.rim || null; window.__rim = customRim && customRim.map(v => v * state.A); customEP = tr.ep || null; state.shape = 'custom';
-  if (customRim) try{ const o = window.__ovl(); if (o) customPreview = o; }catch(e){}   // preview: inner (green) + outer (orange) edge
+  customPts = tr.keepCorners ? tr.pts : smoothOutline(tr.pts); customRim = tr.rim || null; window.__rim = customRim && customRim.map(v => v * state.A); customEP = tr.ep || null; customRimMM = tr.rimMM || 0; state.shape = 'custom';
+  if (customRim && !tr.ownPreview) try{ const o = window.__ovl(); if (o) customPreview = o; }catch(e){}   // preview: inner (green) + outer (orange) edge
   if (tr.aspect > 0.9 && tr.aspect < 2.4) state.B = snap(state.A / tr.aspect, 0.5, 26, 50);
   syncUI(); requestRebuild(); renderShapes();
   $('shNote').textContent = note || `تم ✓ (وضوح الحافة ${Math.round(tr.quality * 100)}%)${tr.corners >= 4 ? ` — شكل بـ ${tr.corners} زوايا` : ''} — الخط الأخضر هو الشكل. ظبّط A و B بمقاس الذراع`;
@@ -3185,7 +3209,13 @@ async function runTabletMeasure(file, opts = {}){
     const type = keep ? state.frame : seen, was = state.frame; opts.pickedRimless = framePicked;
     if (type !== was){ state.frame = type; state.depth = FRAME_DEPTHS[type]; if (familyOf(type) !== familyOf(was)) state.swatch = DEFAULT_SWATCH[type]; }
     if (!keep) framePicked = false;
-    customRim = null; customBridge = null;
+    customBridge = null; photoSw = null; let wire = 0;
+    const fr = type === 'rimless' ? null : res.front, solid = type === 'plastic' && fr && fr.w > 1.2;
+    if (fr){
+      const sw = swatchFromPhoto(type, fr.rgb, fr.lum); if (sw){ if (/_photo$/.test(sw.id)) photoSw = sw; state.swatch = sw.id; delete swTab[familyOf(type)]; }
+      if (type !== 'plastic') wire = type === 'halfrim' ? Math.max(1.2, Math.min(4.6, fr.wTop)) : Math.max(0.9, Math.min(2.6, fr.w));
+      if (type === 'plastic' && fr.bridge) customBridge = { dbl:res.dblOverA, top:fr.bridge.prof[0][1], bot:fr.bridge.prof[0][2], prof:fr.bridge.prof };
+    }
     state.A = snap(A_val, 0.5, 44, 62); state.B = snap(B_val, 0.5, 26, 50); state.DBL = snap(DBL_val, 0.5, 12, 24);
     customPreview = res.preview;
     const rL = res.rightLens;
@@ -3196,7 +3226,8 @@ async function runTabletMeasure(file, opts = {}){
     else if (!typed && !res.scaleSeen) msg += ' — حواف الشاشة السودا مش باينة، راجع A من الذراع';
     if (keep && seen === 'rimless') msg += ' — الصورة شكلها رملس، لو كده غيّر نوع الإطار';
     else if (!keep && was === 'rimless' && seen !== 'rimless' && opts.pickedRimless) msg += ' — الصورة فيها إطار، فغيّرت النوع من رملس';
-    useTrace({ pts:res.pts, quality:0.99, aspect:0, corners:res.corners, keepCorners:true }, msg);
+    useTrace({ pts:res.pts, rim:solid ? res.front.rim : null, ep:solid ? res.front.ep : null, rimMM:wire, quality:0.99, aspect:0, corners:res.corners, keepCorners:true, ownPreview:true }, msg);
+    renderSwatches(); applyMaterials();
     window.__tabletRes = { ok:true, A_est:+A_val.toFixed(2), B_est:+B_val.toFixed(2), DBL_est:+DBL_val.toFixed(2), A:state.A, B:state.B, DBL:state.DBL,
       kind:res.kind, frame:type, rimMM:+res.rimMM.toFixed(2), corners:res.corners, conf:+res.conf.toFixed(3), cov:+res.cov.toFixed(3), weak:res.weak, scaleSeen:res.scaleSeen, turn:res.turn, ms:Math.round(res.ms), pts:res.pts, preview:res.preview, outlines:res.outlines, page:res.page };
     return window.__tabletRes;
@@ -3316,7 +3347,7 @@ async function traceFrame(file){
 // Colour picker, collapsed: first choose the finish style (tabs), then only that style's colours drop down
 let swTab = {};   // remembered tab per family
 function renderSwatches(){
-  const fam = familyOf(state.frame), box = $('swatches'), rows = PALETTES[fam];
+  const fam = familyOf(state.frame), box = $('swatches'), rows = photoSw && photoSw.id.startsWith(fam === 'plastic' ? 'pl' : 'mt') ? [...PALETTES[fam], { label:'📷 من الصورة', items:[photoSw] }] : PALETTES[fam];
   if (swTab[fam] === undefined){
     const i = rows.findIndex(r => r.items.some(s => s.id === state.swatch));
     swTab[fam] = i < 0 ? -1 : i;
@@ -4265,7 +4296,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 118;
+const APP_V = 119;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

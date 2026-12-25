@@ -26,7 +26,7 @@ export async function measureTablet(img, opts = {}){
   const c = document.createElement('canvas'); c.width = r.crop.w; c.height = r.crop.h; c.getContext('2d').putImageData(new ImageData(r.crop.data, r.crop.w, r.crop.h), 0, 0);
   const pv = document.createElement('canvas'), s = (opts.previewW || 560) / c.width; pv.width = Math.round(c.width * s); pv.height = Math.round(c.height * s);
   const p = pv.getContext('2d'); p.imageSmoothingQuality = 'high'; p.drawImage(c, 0, 0, pv.width, pv.height); p.strokeStyle = '#22c55e'; p.lineWidth = 2; p.lineJoin = 'round';
-  for (const o of r.outlines){ p.beginPath(); o.forEach(([x, y], i) => i ? p.lineTo(x * s, y * s) : p.moveTo(x * s, y * s)); p.closePath(); p.stroke(); }
+  for (const [set, col] of [[r.outer || [], '#fb923c'], [r.outlines, '#22c55e']]) for (const o of set){ p.strokeStyle = col; p.beginPath(); o.forEach(([x, y], i) => i ? p.lineTo(x * s, y * s) : p.moveTo(x * s, y * s)); p.closePath(); p.stroke(); }
   const xs = r.outlines[0].map(q => q[0]), ys = r.outlines[0].map(q => q[1]), a = Math.min(...xs), b = Math.max(...xs), d = Math.min(...ys), e = Math.max(...ys);
   return { ...r, crop:undefined, preview:pv.toDataURL('image/jpeg', .88), rectCv:c, rightLens:{ cx:(a + b) / 2, cy:(d + e) / 2, wPx:b - a, hPx:e - d }, ms:performance.now() - t0 };
 }

@@ -478,3 +478,14 @@ v116/v117 forced every tablet photo to `rimless` (ignoring the picked type) and 
 - Tests: own dev set 31/33 within 1 mm. Antigravity's blind exam 1: 15/24 first try, 21/24 after fixes (2 of the other 3 have shadow in the truth). Blind exam 2 (deliberately hard): 9/24 first try, 16/24 after fixes; the file rotated 90° (counted as failed by the script) works in the app.
 - Both exams have now been used for tuning: the next change needs a new one.
 - Open: clear plastic (2 of 2 clear frames failed: use the mat's dark zone), very thin bright wire rims read as rimless (~1 mm big), speed 3-10 s, **no real tablet photo of a metal/plastic frame measured with a ruler yet** (B may read 1-2 mm high: K_B was fitted on rimless only).
+
+## 16. The 3D wears the photographed front; empty pages refused (Claude, 25 Dec 2026, v119)
+Ihab's two failures on v118: a grey see-through plastic frame came out as a thin gold metal one, and a clear frame was "drawn" on the empty second page.
+- `silhouette`: from every point of the opening, outwards to where material ends (deviation from a fitted page brightness + end edge, circular DP over both lenses). Bridge / end piece areas are interpolated from their two sides.
+- `front`: rim width per outline point, bridge profile (top/bottom at 9 stations), end piece, colour and how much light passes. `kindOf`: plastic when the front is >= 2.7 mm, or >= 1.5 mm with a bridge > 3.7 mm tall; otherwise metal.
+- 3D: `customRim`, `customEP`, `customBridge.prof` (new bridge mesh), `customRimMM` (metal / half-rim wire), `photoSw` (colour from the photo, clear finish when light passes).
+- `content`: an empty page scores < 2 000, any glasses > 30 000; under 6 000 = "no glasses". When the frame hides its page's corner marks, the page is found from its neighbour (pitch 212-220 mm).
+- See-through frames have two equal outlines: `soft` / `lean` choose the inner one only if an even band of material surrounds it. Same step fixes thin shiny metal rims that read as rimless.
+- **Bug in v118 found here:** the lab decoded photos with OpenCV, the app with Chrome. In Chrome 3 of 12 real rimless photos (f2, f3, f4) came out as half-rim with a wrong DBL. A half rim must now show its bar (`barred`). `tools/tablet-lab/chdump.py` dumps the pixels as the app sees them: **use it for every regression.**
+- Results on Chrome pixels: 12/12 real rimless photos right type; 24 new random shapes made after the code was written: 22/24 within 1 mm first try (v118: 19/24 on the same photos); exam 1 21/24, exam 2 18/24 (v118 16/24, OpenCV pixels); frame type right on 47/48 (exam 1 + new set).
+- Open: almost colourless frames still fail sometimes; his own frame was tested only from the preview crop in his screenshot, not the original photo; sizes of metal/plastic frames not checked with a ruler.
