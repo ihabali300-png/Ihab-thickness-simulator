@@ -662,7 +662,7 @@ function applyMaterials(){
   frameMat.clearcoatRoughness = 0.05;
   frameMat.transparent = clear;
   frameMat.opacity = clear ? 0.5 : 1.0;
-  frameMat.depthWrite = !clear;
+  frameMat.depthWrite = true;
   frameMat.needsUpdate = true;
   const arc = AR_COLORS[state.ar];
   lensMat.specularColor.set(0xffffff).lerp(new THREE.Color(arc), state.ar === 'none' ? 0 : 0.4);  // faint residual tint
@@ -721,6 +721,7 @@ const photoBridge = () => state.shape === 'custom' && customBridge && customBrid
 let customBridge = null; // bridge from the photo: { dbl, top, bot } (top/bot in half-lens-heights, y up)
 let customRimMM = 0;     // metal / half-rim wire thickness from the photo (mm), 0 = usual
 let customEP = null;     // endpiece from the photo: { top, bot (half-heights), ext (share of lens width) }
+let fairFront = null; import('./ai/tablet-trace.js').then(m => { fairFront = m.fairFront; }).catch(() => {});
 let customPts = null;     // lens outline traced from a frame photo (canonical: temporal = +x, y up)
 let customPreview = null; // dataURL of the crop with the traced outline
 let lastTrace = null;     // photo + lens centre of the last trace (for manual editing)
@@ -1001,14 +1002,15 @@ function buildEye(eye){
       return Math.max(0.9, Math.min(9, customRim[bi] * state.A)); });
     rimAt = raw.map((_, i) => { let sm = 0; for (let q = -3; q <= 3; q++) sm += raw[(i + q + N) % N]; return sm / 7; });
   }
-  const rimBackZ = new Array(N).fill(null);
+  const rimBackZ = new Array(N).fill(null), oneD = new Array(N).fill(0), onePiece = state.showFrame && type === 'plastic';   // plastic: the whole front is one piece (buildPlasticFront)
+  let shellEp = null, sweepRim = null;
 
   if (state.showFrame && fullRim){
     const rows = [];
     for (let i = 0; i < N; i++){
       const zF = zf[i];
       const D = Math.max(baseD, (zF - zA[i]) + bwb[i] + 0.7);   // rim always deep enough to hold the groove
-      const zB = zF - D; rimBackZ[i] = zB;
+      const zB = zF - D; rimBackZ[i] = zB; oneD[i] = D;
       const nO = rimAt ? nIn + rimAt[i] : nOut;
       rows.push([
         P(C[i], nIn, i, zF), P(C[i], nO - ch, i, zF), P(C[i], nO, i, zF - ch),
@@ -1018,7 +1020,7 @@ function buildEye(eye){
         P(C[i], nIn, i, zA[i] + bwf[i])
       ]);
     }
-    group.add(new THREE.Mesh(buildSweep(rows, true, true), frameMat));
+    sweepRim = () => group.add(new THREE.Mesh(buildSweep(rows, true, true), frameMat)); if (!onePiece) sweepRim();
   }
   // endpiece from the photo: a solid block on the temple side (its own piece, so the rim curve stays clean)
   let epHinge = null;
@@ -1039,26 +1041,8 @@ function buildEye(eye){
       const xTip = customEP.tip ? customEP.tip * a : xo + ext;   // tip position from the photo (same distance from the lens centre)
       const x1 = Math.min(xo + 0.09 * state.A, Math.max(xo + 0.8, xTip)), zF = Math.min(...inRange.map(i => zf[i])) - 1.0,
         zB0 = Math.max(...inRange.map(i => rimBackZ[i] !== null ? rimBackZ[i] : zf[i] - Math.max(baseD, 2))) + 0.5;   // stays inside the rim's depth: never sticks out at the back (wrap curve included)
-      const D = Math.max(1.2, zF - zB0), hgt = yT - yB, r = Math.min(hgt / 2, (x1 - xo)) * 0.6;
-      // outline: the rim side follows the rim's own curve (inside the rim body, never into the lens); top and bottom
-      // flare into the rim with an inverted (concave) curve, like a moulded endpiece; rounded tip
-      const fl = Math.min(0.6 * hgt, 0.35 * b), fx = Math.min(0.45 * (x1 - xo), 2.5);
-      const side = []; for (let i = 0; i < N; i++) if (C[i].x * sgnT > 0 && C[i].y <= yT + fl && C[i].y >= yB - fl) side.push(i);
-      side.sort((p, q) => C[q].y - C[p].y);
-      const rimMid = i => C[i].x * sgnT + Math.max(0.4, rimMM * 0.5);
-      const sh = new THREE.Shape(), X = v => sgnT * v;
-      const top = side[0], bot = side[side.length - 1];
-      sh.moveTo(X(rimMid(top)), C[top].y);
-      sh.quadraticCurveTo(X(xo), yT, X(xo + fx), yT);
-      sh.lineTo(X(x1 - r), yT); sh.quadraticCurveTo(X(x1), yT, X(x1), yT - r);
-      sh.lineTo(X(x1), yB + r); sh.quadraticCurveTo(X(x1), yB, X(x1 - r), yB);
-      sh.lineTo(X(xo + fx), yB); sh.quadraticCurveTo(X(xo), yB, X(rimMid(bot)), C[bot].y);
-      for (let k = side.length - 2; k > 0; k--){ const i = side[k]; sh.lineTo(X(rimMid(i)), C[i].y); }
-      sh.closePath();
-      const bev = Math.min(ch, D * 0.3);
-      const geo = new THREE.ExtrudeGeometry(sh, { depth:Math.max(0.2, D - 2 * bev), bevelEnabled:true, bevelThickness:bev, bevelSize:bev * 0.9, bevelSegments:3, curveSegments:10 });
-      geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, frameMat); m.position.z = zB0 + bev; group.add(m);
+      const D = Math.max(1.2, zF - zB0);
+      shellEp = { in:xi - 1, tip:x1, top:yT, bot:yB };
       epHinge = new THREE.Vector3(sgnT * x1, (yT + yB) / 2, zF - D / 2);
     }
   }
@@ -1126,7 +1110,107 @@ function buildEye(eye){
     protT: rimBackZ[iPT] !== null ? Math.max(0, rimBackZ[iPT] - zb[iPT]) : null,
     protMax: state.showFrame && type !== 'rimless' ? protMax : null
   };
-  return { group, pts, stats, sgnT, sgnN };
+  const shell = onePiece ? { R1, C, Mt, zf, zA, bwf, bwb, nIn, b, iBridge, D:oneD, D0:Math.max(baseD, 2), rim:rimAt || new Array(N).fill(rimW), ep:shellEp, sweepRim } : null;
+  return { group, pts, stats, sgnT, sgnN, shell };
+}
+
+/* =====================================================================
+   5b) PLASTIC FRONT IN ONE PIECE: rim + half bridge + endpiece are one outline with moulded (filleted) joins,
+   so nothing overlaps, no seams show through a clear frame, and the two halves meet smoothly in the middle.
+   The faces are triangulated with the lens as a hole and the area is checked; if it ever fails the old rim sweep is used.
+   ===================================================================== */
+const sdPoly = (P, x, y) => { let d = Infinity, s = 1; for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const ex = P[j][0] - P[i][0], ey = P[j][1] - P[i][1], wx = x - P[i][0], wy = y - P[i][1], t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1))), bx = wx - ex * t, by = wy - ey * t; d = Math.min(d, bx * bx + by * by); const c1 = y >= P[i][1], c2 = y < P[j][1], c3 = ex * wy > ey * wx; if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s; } return s * Math.sqrt(d); };   // < 0 inside
+const smin = (a, b, k) => { const h = Math.max(0, k - Math.abs(a - b)) / k; return Math.min(a, b) - h * h * h * k / 6; };
+function halfFrontOutline(rim, um, bridge, ep){   // u = towards the temple; um = the middle of the bridge; returns the open outline from the bridge's top middle round the lens to its bottom middle
+  let u1 = -Infinity, v0 = Infinity, v1 = -Infinity; for (const [x, y] of rim){ u1 = Math.max(u1, x); v0 = Math.min(v0, y); v1 = Math.max(v1, y); }
+  if (ep) u1 = Math.max(u1, ep.tip); for (const [, t, bt] of bridge){ v1 = Math.max(v1, t); v0 = Math.min(v0, bt); }
+  const st = 0.6, U0 = um, nx = Math.ceil((u1 + 3 - U0) / st) + 1, V0 = v0 - 3, ny = Math.ceil((v1 + 3 - V0) / st) + 1;
+  const L = bridge.length - 1, br = [[um - 6, bridge[0][1]], ...bridge.map(p => [p[0], p[1]]), [bridge[L][0] + 3, bridge[L][1] * 0.7 + bridge[L][2] * 0.3], [bridge[L][0] + 3, bridge[L][1] * 0.3 + bridge[L][2] * 0.7], ...bridge.map(p => [p[0], p[2]]).reverse(), [um - 6, bridge[0][2]]];
+  const F = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){ const x = U0 + i * st, y = V0 + j * st; let d = smin(sdPoly(rim, x, y), sdPoly(br, x, y), 4.5);
+    if (ep){ const cx = (ep.in + ep.tip) / 2, cy = (ep.top + ep.bot) / 2, r = Math.min(2.2, (ep.top - ep.bot) * 0.42), qx = Math.abs(x - cx) - (ep.tip - ep.in) / 2 + r, qy = Math.abs(y - cy) - (ep.top - ep.bot) / 2 + r; d = smin(d, Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(0, Math.max(qx, qy)) - r, 5); }
+    F[j * nx + i] = d; }
+  // follow the zero line from the bridge's top middle
+  const val = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 9 : F[j * nx + i], segs = new Map(), key = (i, j, h) => (j * nx + i) * 2 + h, pt = new Map();
+  const cut = (i, j, h) => { const k = key(i, j, h); if (!pt.has(k)){ const a = val(i, j), b = h ? val(i, j + 1) : val(i + 1, j), t = a / (a - b); pt.set(k, [U0 + (i + (h ? 0 : t)) * st, V0 + (j + (h ? t : 0)) * st]); } return k; };
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++){ const a = val(i, j) < 0, b = val(i + 1, j) < 0, c = val(i + 1, j + 1) < 0, d = val(i, j + 1) < 0, e = []; if (a !== b) e.push(cut(i, j, 0)); if (b !== c) e.push(cut(i + 1, j, 1)); if (c !== d) e.push(cut(i, j + 1, 0)); if (d !== a) e.push(cut(i, j, 1));
+    const add = (p, q) => { if (!segs.has(p)) segs.set(p, []); if (!segs.has(q)) segs.set(q, []); segs.get(p).push(q); segs.get(q).push(p); }; if (e.length === 2) add(e[0], e[1]); else if (e.length === 4){ add(e[0], e[1]); add(e[2], e[3]); } }
+  const ends = [...segs.keys()].filter(k => segs.get(k).length === 1 && Math.abs(pt.get(k)[0] - um) < 1e-6).sort((p, q) => pt.get(q)[1] - pt.get(p)[1]); if (ends.length < 2) return null;
+  const line = [pt.get(ends[0])]; let prev = null, cur = ends[0]; for (let g = 0; g < 4000; g++){ const nxk = segs.get(cur).find(k => k !== prev); if (nxk === undefined) break; prev = cur; cur = nxk; line.push(pt.get(cur)); if (cur === ends[ends.length - 1]) break; }
+  if (cur !== ends[ends.length - 1] || line.length < 40) return null;
+  // even spacing, light polish (the two ends stay on the middle line, level there)
+  const acc = [0]; for (let i = 1; i < line.length; i++) acc.push(acc[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const n = Math.round(acc[acc.length - 1] / 0.55); let Q = [], j = 0; for (let i = 0; i <= n; i++){ const s = acc[acc.length - 1] * i / n; while (j < line.length - 2 && acc[j + 1] < s) j++; const f = (s - acc[j]) / (acc[j + 1] - acc[j] || 1); Q.push([line[j][0] + (line[j + 1][0] - line[j][0]) * f, line[j][1] + (line[j + 1][1] - line[j][1]) * f]); }
+  for (let it = 0; it < 8; it++) for (const w of [0.5, -0.52]) Q = Q.map((p, i) => i === 0 || i === n ? p : [p[0] + w * ((Q[i - 1][0] + Q[i + 1][0]) / 2 - p[0]), p[1] + w * ((Q[i - 1][1] + Q[i + 1][1]) / 2 - p[1])]);
+  return Q; }
+// acetate temple: a flat bar, as tall as the endpiece at the hinge, slim in the middle, fuller at the tip
+function plasticTemple(root, p, s, H){
+  const h0 = Math.max(3.2, Math.min(8, H * 0.85)), c = new THREE.CatmullRomCurve3([[0, 0, 0], [0, 0, -12], [0, 0, -45], [0, -0.6, -90], [0, -4, -108], [0, -12, -121], [0, -23, -131]].map(v => new THREE.Vector3(p.x + v[0], p.y + v[1], p.z + v[2])), false, 'centripetal'), n = 90, rows = [];
+  for (let i = 0; i <= n; i++){ const t = i / n, q = c.getPoint(t), d = c.getTangent(t), up = new THREE.Vector3(0, -d.z, d.y).normalize(), e = x => x * x * (3 - 2 * x), hh = (t < 0.35 ? h0 + (3.4 - h0) * e(t / 0.35) : 3.4 + 1.9 * e((t - 0.35) / 0.65)) / 2 * (t > 0.96 ? Math.sqrt(Math.max(0.02, 1 - ((t - 0.96) / 0.04) ** 2)) : 1), w = 1.35 * (t > 0.96 ? Math.sqrt(Math.max(0.02, 1 - ((t - 0.96) / 0.04) ** 2)) : 1), row = [];
+    for (let k = 0; k < 20; k++){ const a = k / 20 * 2 * Math.PI, se = v => Math.sign(v) * Math.pow(Math.abs(v), 0.55); row.push(q.clone().addScaledVector(up, hh * se(Math.sin(a))).add(new THREE.Vector3(w * se(Math.cos(a)), 0, 0))); }
+    rows.push(row); }
+  const M = 20, pos = [], idx = []; for (const r of rows) for (const v of r) pos.push(v.x, v.y, v.z); for (let i = 0; i < n; i++) for (let k = 0; k < M; k++){ const a = i * M + k, b = i * M + (k + 1) % M, d = a + M, e = b + M; idx.push(a, b, d, b, e, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); root.add(new THREE.Mesh(g, frameMat));
+}
+function buildPlasticFront(root, eyes){
+  const toW = (e, v) => e.group.localToWorld(v.clone()), pb = photoBridge(), info = {}, made = [];
+  for (const k of ['R', 'L']){
+    const e = eyes[k], f = e.shell, s = e.sgnT, N = f.C.length, nl = i => { const m = f.Mt[i], l = Math.hypot(m.x, m.y) || 1; return [m.x / l, m.y / l]; };
+    const rim = f.C.map((c, i) => { const [x, y] = nl(i), w = f.nIn + f.rim[i]; return [(c.x + x * w) * s, c.y + y * w]; });
+    const zN = f.zf[f.iBridge], w0 = toW(e, new THREE.Vector3(0, 0, zN)), w1 = toW(e, new THREE.Vector3(s, 0, zN)), um = -(w0.x * s) / ((w1.x - w0.x) * s);   // where this eye's plane crosses the middle
+    const reach = Math.min(...rim.map(p => p[0])) - um, H = state.DBL / 2;
+    let prof = pb && pb.prof ? pb.prof.map((p, i, a) => [um + p[0] * H, ...[1, 2].map(q => { const l = a[i ? i - 1 : 1][q], r = a[Math.min(a.length - 1, i + 1)][q]; return (l + 2 * p[q] + r) / 4 * f.b; })])
+      : pb ? [[um, pb.top * f.b, pb.bot * f.b], [um + H * 0.5, pb.top * f.b, pb.bot * f.b]] : [[0, 0], [0.13, 0.04], [0.26, 0.16], [0.38, 0.35], [0.5, 0.6]].map(([t, d]) => [um + H * t, f.C[f.iBridge].y + 2.6 - d, f.C[f.iBridge].y - 1.4 - d]);
+    prof = prof.map(([u, t, bt]) => { const m = (t + bt) / 2, h = Math.max(0.9, (t - bt) / 2); return [u, m + h, m - h]; });
+    { const last = prof[prof.length - 1], need = um + Math.max(1, reach) + 0.6; if (last[0] < need) prof.push([need, last[1], last[2]]); }
+    const O = halfFrontOutline(rim, um, prof, f.ep); if (!O){ window.__frontWhy = "outline"; return false; } info[k] = { e, f, s, N, um, O, nl, reach, zN };
+  }
+  for (const k of ['R', 'L']){
+    const { e, f, s, N, um, O, nl, reach } = info[k], M = O.length, r = Math.min(1.1, f.D0 * 0.3, (O[0][1] - O[O.length - 1][1]) * 0.35);
+    const nO = O.map((p, j) => { if (j === 0) return [0, 1]; if (j === M - 1) return [0, -1]; const a = O[j - 1], c = O[j + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [-(c[1] - a[1]) / l, (c[0] - a[0]) / l]; });   // the outline runs clockwise in (u, y)
+    // the closing run down the middle line (a cap edge only, no wall)
+    const mid = [], yT = O[0][1], yB = O[M - 1][1], nm = 7; for (let q = 1; q < nm; q++) mid.push([um, yB + r + (yT - yB - 2 * r) * q / nm]);
+    const ring = [...O.map((p, j) => ({ p, n:nO[j], m:j === 0 || j === M - 1 })), ...mid.map(p => ({ p, n:[0, 0], m:true }))], R = ring.length;
+    const inn = f.C.map((c, i) => [c.x * s, c.y]), dir = (() => { let a = 0; for (let i = 0; i < N; i++){ const p = inn[i], q = inn[(i + 1) % N]; a += p[0] * q[1] - q[0] * p[1]; } return a > 0 ? -1 : 1; })();   // walk the lens clockwise too
+    // pair the two outlines (cyclic time-warp): every row joins a groove point to the outline point it faces
+    const step = Math.max(1, Math.round(N / 200)), I = []; for (let i = 0; i < N; i += step) I.push(dir > 0 ? i : N - 1 - i); const K = I.length;
+    let a0 = 0, bd = Infinity, j0 = ring.findIndex(q => q.p[1] === Math.min(...O.map(p => p[1]))); for (let i = 0; i < K; i++){ const p = inn[I[i]], d = Math.hypot(p[0] - ring[j0].p[0], p[1] - ring[j0].p[1]); if (d < bd){ bd = d; a0 = i; } }
+    const IA = Array.from({ length:K + 1 }, (_, i) => I[(a0 + i) % K]), JA = Array.from({ length:R + 1 }, (_, j) => ring[(j0 + j) % R]), W = R + 1, D = new Float32Array((K + 1) * W).fill(1e9), B = new Uint8Array((K + 1) * W);
+    for (let i = 0; i <= K; i++) for (let j = 0; j <= R; j++){ const p = inn[IA[i]], q = JA[j].p, [nx, ny] = nl(IA[i]), dx = q[0] - p[0], dy = q[1] - p[1], off = -dx * ny * s + dy * nx * s, d = off * off + 0.15 * (dx * dx + dy * dy); let bv = i || j ? 1e9 : 0, bk = 0; if (i && j && D[(i - 1) * W + j - 1] < bv){ bv = D[(i - 1) * W + j - 1]; bk = 1; } if (i && D[(i - 1) * W + j] + 0.02 < bv){ bv = D[(i - 1) * W + j] + 0.02; bk = 2; } if (j && D[i * W + j - 1] + 0.02 < bv){ bv = D[i * W + j - 1] + 0.02; bk = 3; } D[i * W + j] = bv + d; B[i * W + j] = bk; }
+    const path = []; for (let i = K, j = R; i || j;){ path.push([IA[i], JA[j]]); const q = B[i * W + j]; if (q !== 3) i--; if (q !== 2) j--; } path.reverse();
+    // heights: the front follows the lens; towards the middle both halves ease into the same level
+    const other = info[k === 'R' ? 'L' : 'R'], zMid = (f.zf[f.iBridge] + other.f.zf[other.f.iBridge]) / 2, ease = u => { const t = Math.max(0, Math.min(1, 1 - (u - um) / Math.max(2, reach + 1.5))); return t * t * (3 - 2 * t); };
+    const h0 = Math.max(2, reach + 1.5), wA = toW(e, new THREE.Vector3(um * s, 0, zMid)), wB = toW(e, new THREE.Vector3((um + h0) * s, 0, zMid)), sl = (wB.z - wA.z) / h0;   // the wrap angle would leave a crease in the middle: round it off
+    const V = (u, y, z) => { const v = toW(e, new THREE.Vector3(u * s, y, z)), t = Math.max(0, h0 - (u - um)); v.z += sl * t * t / (2 * h0); if (Math.abs(u - um) < 1e-6) v.x = 0; return v; };
+    const faceOf = new Map(); for (const [i, o] of path) if (!faceOf.has(o)) faceOf.set(o, i); else { const p = inn[i], q = inn[faceOf.get(o)]; if (Math.hypot(p[0] - o.p[0], p[1] - o.p[1]) < Math.hypot(q[0] - o.p[0], q[1] - o.p[1])) faceOf.set(o, i); }
+    const G = f.C.map((c, i) => { const [nx, ny] = nl(i); return n => [(c.x + n * nx) * s, c.y + n * ny]; }), inRing = G.map(g => g(f.nIn));
+    // edge rounding never eats more than half of a thin rim
+    let rr = ring.map(q => { let d = Infinity; for (const g of inRing) d = Math.min(d, Math.hypot(g[0] - q.p[0], g[1] - q.p[1])); return Math.min(r, d * 0.42); }); for (let z = 0; z < 6; z++) rr = rr.map((v, j2) => Math.min(v, (rr[(j2 + R - 1) % R] + v + rr[(j2 + 1) % R]) / 3 + 0.02));
+    const out = ring.map((q, j2) => { const i = faceOf.get(q) ?? 0, w = ease(q.p[0]), zF = f.zf[i] + (zMid - f.zf[i]) * w, Do = f.D[i] + (f.D0 - f.D[i]) * w, zB = zF - Do, rj = q.m ? r : rr[j2], at = t => [q.p[0] - q.n[0] * rj * t, q.p[1] - q.n[1] * rj * t], a = at(1), b = at(0.293);
+      return { m:q.m, i, w, a, zF, zB, side:[V(a[0], a[1], zF), V(b[0], b[1], zF - rj * 0.293), V(q.p[0], q.p[1], zF - rj), V(q.p[0], q.p[1], zB + rj), V(b[0], b[1], zB + rj * 0.293), V(a[0], a[1], zB)] }; });
+    const pos = [], nor = [], front = [], rest = [], put = (v, n) => { pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); return pos.length / 3 - 1; };
+    const org = toW(e, new THREE.Vector3(0, 0, 0)), nv = (u, y, w) => { const v = toW(e, new THREE.Vector3(u * s / f.R1, y / f.R1, 1)).sub(org).normalize(); v.x *= 1 - w; return v.normalize(); };   // the face is lit by the lens curve it follows: no streaks, no folds
+    const nOut = out.map(q => q.w > 0.5 ? nv(q.a[0], q.a[1], q.w) : nv(...inRing[q.i].map((v, t) => v * (1 - q.w * 2) + q.a[t] * q.w * 2), q.w)), nInn = inRing.map(g => nv(g[0], g[1], 0));
+    // faces: outline with one hole; checked, because a failed triangulation must never lose the frame
+    const v2 = p => new THREE.Vector2(p[0], p[1]), oc = out.map(q => v2(q.a)), hc = inRing.map(v2), oOut = THREE.ShapeUtils.isClockWise(oc) ? out.map((_, q) => R - 1 - q) : out.map((_, q) => q), oIn = THREE.ShapeUtils.isClockWise(hc) ? hc.map((_, q) => q) : hc.map((_, q) => N - 1 - q);
+    const all = [...oOut.map(q => [out[q].a, 0, q]), ...oIn.map(q => [inRing[q], 1, q])], want = Math.abs(THREE.ShapeUtils.area(oc)) - Math.abs(THREE.ShapeUtils.area(hc)); let tri = null;
+    for (let go = 0; go < 6 && !tri; go++){ const jit = (p, q) => go ? new THREE.Vector2(p.x + 0.004 * go * Math.sin(q * 12.9 + go), p.y + 0.004 * go * Math.cos(q * 7.7 + go)) : p.clone(), T3 = THREE.ShapeUtils.triangulateShape(oOut.map(q => jit(oc[q], q)), [oIn.map(q => jit(hc[q], q + 999))]);
+      let ar = 0; for (const t of T3){ const [p, q, z] = t.map(k2 => all[k2][0]); ar += Math.abs((q[0] - p[0]) * (z[1] - p[1]) - (z[0] - p[0]) * (q[1] - p[1])) / 2; } if (Math.abs(ar - want) < 0.02 * want) tri = T3; else window.__frontWhy = [go, ar, want, T3.length].join(' '); }
+    if (!tri) return false;
+    const fi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q]), nInn[q]) : put(out[q].side[0], nOut[q])), bi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q] - f.D[q]), nInn[q].clone().negate()) : put(out[q].side[5], nOut[q].clone().negate()));
+    const cw = s < 0; for (const [p, q, z] of tri){ if (cw){ front.push(fi[p], fi[z], fi[q]); rest.push(bi[p], bi[q], bi[z]); } else { front.push(fi[p], fi[q], fi[z]); rest.push(bi[p], bi[z], bi[q]); } }
+    // rounded outer edge
+    { const O3 = q => { const n = ring[q].n, v = toW(e, new THREE.Vector3(n[0] * s, n[1], 0)).sub(org); if (ring[q].m) v.x = 0; return v.normalize(); }, b = out.map((q, z) => { if (q.m && !ring[z].n[1]) return null; const nn = O3(z), F0 = nOut[z], m = F0.clone().add(nn).normalize(), mb = nn.clone().sub(F0).normalize(); return [F0, m, nn, nn, mb, F0.clone().negate()].map((n, t) => put(q.side[t], n)); });
+      for (let q = 0; q < R; q++){ const q2 = (q + 1) % R, A = b[q], Bq = b[q2]; if (!A || !Bq || (out[q].m && out[q2].m)) continue; for (let t = 0; t < 5; t++){ const x1 = A[t], x2 = A[t + 1], y1 = Bq[t], y2 = Bq[t + 1]; if (cw) front.push(x1, x2, y1, x2, y2, y1); else front.push(x1, y1, x2, x2, y1, y2); } } }
+    // lens groove
+    { const lv = [[f.nIn, i => f.zf[i] - f.D[i]], [f.nIn, i => f.zA[i] - f.bwb[i]], [0.08, i => f.zA[i]], [f.nIn, i => f.zA[i] + f.bwf[i]], [f.nIn, i => f.zf[i]]];
+      const nn = inRing.map((_, i) => { const [x, y] = nl(i); return toW(e, new THREE.Vector3(-x, -y, 0)).sub(org).normalize(); }), id = lv.map(([o, z]) => G.map((g, i) => { const p = g(o); return put(V(p[0], p[1], z(i)), nn[i]); }));
+      for (let t = 0; t < 4; t++) for (let i = 0; i < N; i++){ const i2 = (i + 1) % N, a1 = id[t][i], b1 = id[t + 1][i], a2 = id[t][i2], b2 = id[t + 1][i2]; rest.push(a1, a2, b1, b1, a2, b2); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex([...front, ...rest]);   // nearest faces first: a clear frame then shows one layer
+    const mesh = new THREE.Mesh(g, frameMat); mesh.renderOrder = -1; made.push(mesh);
+  }
+  made.forEach(m => root.add(m));
+  return true;
 }
 
 /* =====================================================================
@@ -1138,17 +1222,11 @@ function buildFrameHardware(root, eyes){
 
   // Bridge
   const bR = toW(eyes.R, eyes.R.pts.bridge), bL = toW(eyes.L, eyes.L.pts.bridge);
+  let one = false; if (plastic) try{ one = buildPlasticFront(root, eyes); }catch(err){ console.warn('front', err); }
+  if (plastic && !one){ window.__frontFail = (window.__frontFail || 0) + 1; ['R', 'L'].forEach(k => eyes[k].shell.sweepRim()); }   // never lose the frame
   const pb = plastic ? photoBridge() : null;
-  if (pb && pb.prof){
-    // the bridge exactly as the photo shows it: top and bottom edge at 9 stations from the middle to the rim, both sides alike
-    const hb = state.B / 2, D = Math.max(1.6, state.depth), yOf = v => (toW(eyes.R, new THREE.Vector3(0, v * hb, 0)).y + toW(eyes.L, new THREE.Vector3(0, v * hb, 0)).y) / 2;
-    const sm = pb.prof.map((p, i, a) => [p[0], ...[1, 2].map(k => { const l = a[Math.max(0, i - 1)][k], r = a[Math.min(a.length - 1, i + 1)][k]; return i === 0 ? (p[k] + r) / 2 : (l + 2 * p[k] + r) / 4; })]);
-    const at = t => { let i = 0; while (i < sm.length - 2 && sm[i + 1][0] < t) i++; const f = Math.max(0, Math.min(1, (t - sm[i][0]) / (sm[i + 1][0] - sm[i][0]))); return [1, 2].map(k => sm[i][k] + (sm[i + 1][k] - sm[i][k]) * f); };
-    const xe = Math.abs(bR.x - bL.x) / 2, xm = (bR.x + bL.x) / 2, tE = sm[sm.length - 1][0], xE = Math.max(xe, tE * state.DBL / 2), zE = (bR.z + bL.z) / 2 + 1, rows = [], n = 40, c = Math.min(0.55, D * 0.25);
-    for (let i = 0; i <= n; i++){ const u = i / n * 2 - 1, x = u * xE, t = Math.min(tE, Math.abs(x) / (state.DBL / 2)), [tp, bt] = at(t), y1 = yOf(tp), y0 = Math.min(y1 - 1.2, yOf(bt)), zf = zE + 0.35 * (1 - u * u), zb = zf - D;
-      rows.push([[y1 - c, zf], [y1 - c * 0.3, zf - c * 0.3], [y1, zf - c], [y1, zb + c], [y1 - c, zb], [y0 + c, zb], [y0, zb + c], [y0, zf - c], [y0 + c * 0.3, zf - c * 0.3], [y0 + c, zf]].map(([y, z]) => new THREE.Vector3(xm + x, y, z))); }
-    root.add(new THREE.Mesh(buildSweep(rows, false, true), frameMat));
-  } else if (pb){
+  if (one){ /* bridge is part of the front */ }
+  else if (pb){
     // band: height = the photo's bridge (top → bottom), depth = rim depth, slight upward arch like a moulded saddle
     const hh = Math.max(1.6, (pb.top - pb.bot) * state.B / 2) / 2, hd = Math.max(1.4, state.depth / 2);
     const bm = bR.clone().add(bL).multiplyScalar(0.5);
@@ -1169,6 +1247,7 @@ function buildFrameHardware(root, eyes){
        Each temple is built in WORLD space from the hinge's world position, running straight
        along -Z. The drop-tip offsets use NEGATIVE Y for both sides, so both earpieces bend down,
        and the temples stay parallel to the head whatever the wrap angle is. */
+    if (one){ plasticTemple(root, new THREE.Vector3(h.x - s * (e.shell.ep ? 1.7 : 1.4), h.y, h.z - e.shell.D0 * (e.shell.ep ? 0.3 : 0.45)), s, e.shell.ep ? e.shell.ep.top - e.shell.ep.bot : 3.8); continue; }
     const start = new THREE.Vector3(h.x + s * (plastic ? 1.0 : 1.6), h.y, h.z - (plastic ? 3.5 : 4.5));
     addTube(root, [h, new THREE.Vector3(h.x + s * 0.9, h.y, h.z - 1.4), start], plastic ? 1.6 : 0.85, frameMat, 16, 12);
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(plastic ? 1.0 : 0.85, plastic ? 1.0 : 0.85, plastic ? 5 : 3.6, 16), hingeMat);
@@ -1209,6 +1288,7 @@ function validate(o){
   });
 }
 function rebuild(){
+  const t0 = performance.now();
   markerMeshes = [];
   const newRoot = new THREE.Group();
   const eyes = {};
@@ -1237,6 +1317,7 @@ function rebuild(){
   refreshers.forEach(f => f());
   renderStats();
   hideErr();
+  window.__rebuildMs = performance.now() - t0;
 }
 function requestRebuild(){ applyMaterials(); needsRebuild = true; if (typeof refreshTiles === 'function') try{ refreshTiles(); }catch(e){} }
 
@@ -1974,6 +2055,7 @@ window.__ovl = () => { const L = lastTrace, ph = lastPhoto; if (!L || !ph || !cu
   g.lineJoin = 'round'; line(P, '#a3e635'); if (rim) line(O, '#fb923c'); return c.toDataURL('image/jpeg', 0.85); };
 function useTrace(tr, note){
   setTimeout(armReminders, 0);
+  if (fairFront && !tr.ownPreview && !tr.manual) try{ const f = fairFront(tr.pts, tr.rim, state.A); tr = { ...tr, pts:f.pts, rim:f.rim, keepCorners:true }; }catch(e){ console.warn('fair', e); }   // the 3D shows clean designer curves, not the trace's flutter
   customPts = tr.keepCorners ? tr.pts : smoothOutline(tr.pts); customRim = tr.rim || null; window.__rim = customRim && customRim.map(v => v * state.A); customEP = tr.ep || null; customRimMM = tr.rimMM || 0; state.shape = 'custom';
   if (customRim && !tr.ownPreview) try{ const o = window.__ovl(); if (o) customPreview = o; }catch(e){}   // preview: inner (green) + outer (orange) edge
   if (tr.aspect > 0.9 && tr.aspect < 2.4) state.B = snap(state.A / tr.aspect, 0.5, 26, 50);
@@ -4296,7 +4378,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 119;
+const APP_V = 120;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

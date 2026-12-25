@@ -1,0 +1,9 @@
+// synthetic: true smooth shapes + kinks; does fair() bring back the truth?
+import * as T from './t2.mjs'; import fs from 'fs';
+const TH=[...Array(720)].map((_,i)=>i/360*Math.PI), box=(n,a,b,k=[])=>TH.map(t=>{const c=Math.cos(t),s=Math.sin(t);let r=(Math.abs(c/a)**n+Math.abs(s/b)**n)**(-1/n);for(const [f,m,p] of k)r*=1+m*Math.cos(f*t+p);return [r*c*8,r*s*8]});
+const S={round:box(2,24,23),panto:box(2.6,24,20,[[3,.03,1.5]]),rect:box(7,26,16),wrect:box(12,27,15),cat:box(3,26,19,[[2,.05,2.4],[1,.04,1]]),avi:box(2.4,28,24,[[3,.06,.5],[1,.05,2]])};
+const dist=(P,Q)=>Math.max(...P.map(p=>{let b=1e9;for(let i=0;i<Q.length;i++){const a=Q[i],c=Q[(i+1)%Q.length],vx=c[0]-a[0],vy=c[1]-a[1],t=Math.min(1,Math.max(0,((p[0]-a[0])*vx+(p[1]-a[1])*vy)/(vx*vx+vy*vy)));b=Math.min(b,Math.hypot(p[0]-a[0]-vx*t,p[1]-a[1]-vy*t));}return b}))/8;
+const rough=P=>{const N=P.length,k=P.map((p,i)=>{const a=P[(i+N-1)%N],b=P[(i+1)%N];let t=Math.atan2(b[1]-p[1],b[0]-p[0])-Math.atan2(p[1]-a[1],p[0]-a[0]);while(t>Math.PI)t-=2*Math.PI;while(t<-Math.PI)t+=2*Math.PI;return t});return k.reduce((s,v,i)=>s+Math.abs(v-k[(i+1)%N]),0)};
+let sd=1;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647-.5; const out={};
+for(const cfg of (process.argv[2]?[JSON.parse(process.argv[2])]:[{fl:4},{fl:15},{fl:40}])){ Object.assign(T.OPT,cfg); console.log(JSON.stringify(cfg)); for(const [n,Q] of Object.entries(S)){ const P=T.resample(Q,180); const W=P.map((p,i)=>{const l=Math.hypot(...p);let d=rnd()*.9; if(i>80&&i<96)d+=5.5; if(i>120&&i<126)d-=6; return [p[0]*(1+d/l),p[1]*(1+d/l)]}); const t=Date.now(),c=T.fair(P,8),f=T.fair(W,8); out[n]=[P,W,f]; console.log(n.padEnd(6),'clean moved',dist(c,Q).toFixed(2),' kinked',dist(W,Q).toFixed(2),'->',dist(f,Q).toFixed(2),' rough true',rough(P).toFixed(2),rough(W).toFixed(1),'->',rough(f).toFixed(2),Date.now()-t+'ms'); } }
+fs.writeFileSync('ft.json',JSON.stringify(out));

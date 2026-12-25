@@ -489,3 +489,11 @@ Ihab's two failures on v118: a grey see-through plastic frame came out as a thin
 - **Bug in v118 found here:** the lab decoded photos with OpenCV, the app with Chrome. In Chrome 3 of 12 real rimless photos (f2, f3, f4) came out as half-rim with a wrong DBL. A half rim must now show its bar (`barred`). `tools/tablet-lab/chdump.py` dumps the pixels as the app sees them: **use it for every regression.**
 - Results on Chrome pixels: 12/12 real rimless photos right type; 24 new random shapes made after the code was written: 22/24 within 1 mm first try (v118: 19/24 on the same photos); exam 1 21/24, exam 2 18/24 (v118 16/24, OpenCV pixels); frame type right on 47/48 (exam 1 + new set).
 - Open: almost colourless frames still fail sometimes; his own frame was tested only from the preview crop in his screenshot, not the original photo; sizes of metal/plastic frames not checked with a ruler.
+
+## 17. Smooth, one-piece 3D front (Claude, 26 Dec 2026, v120)
+Ihab on v119: the 3D had kinks at the nose and joins that the real frame does not have. "The 3D must please the eye and feel like the frame the customer picked."
+- `fair` (ai/tablet-trace.js): smallest change of curvature (TV of curvature) that still explains the traced points, robust to short bumps. Applied to the opening (`fl` 18) and, stronger, to the outer edge (`fo` 45). `fairFront` does the same for mat / plain-photo outlines in `useTrace`.
+- `buildPlasticFront` (index.html): rim + half bridge + endpiece = one filleted outline (smooth union of distance fields), faces triangulated with the lens as a hole (area checked, falls back to the old rim sweep), rounded edge, face lit by the lens curve, no crease in the middle. Used for every plastic frame. `plasticTemple`: flat acetate temple.
+- Clear frames write depth, front drawn first: one layer, no seams.
+- Accuracy vs v119 at `fl` 30 (heavier than shipped): exam 1 22/24 (was 21), exam 2 18/24, new set 22/24, clear set 12/14 within 1 mm: smoothing did not cost accuracy; sharp corners move about half a mm or less at the shipped setting.
+- Known: `window.__frontFail` counts fallbacks (0 in the final runs).
