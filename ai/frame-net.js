@@ -46,7 +46,8 @@ export function frontLine(B, F, P, px, minRim, w){ // px: page px per real mm
     if (a !== a) a = -3;
     if (x > um + 20){ let bi = 0, bd = 1e9; for (let q = 0; q < P.length; q++){ const e = (P[q][0] - x) ** 2 + (P[q][1] - y) ** 2; if (e < bd){ bd = e; bi = q; } } const rim = cl((Math.max(minRim * px, w[bi]) - sdPoly(P, x, y)) / 3);
       // bridge and end piece are taken as they are seen; everywhere else the front is a rim: the opening's own curve plus a calmly changing width
-      const joint = x < x0 * .5 && y < yc + hh * .6 || x > x1 * .55 && y < yc + hh * .45; a = joint ? Math.max(rim, a) : rim; }
+      // the change-over is gradual, so it never leaves a step on the outline
+      const st1 = (v, p, q) => { const t = Math.max(0, Math.min(1, (v - p) / (q - p))); return t * t * (3 - 2 * t); }, k = Math.max(st1(x, x0 * .05, x0 * .75) * st1(y, yc + hh * .75, yc + hh * .4), st1(x, x1 * .3, x1 * .85) * st1(y, yc + hh * .6, yc + hh * .3)); if (a > rim) a = rim + (a - rim) * k; else a = rim; }
     G[j * nx + i] = -a; }
   // anything beyond the temple side that is not one plain block next to the rim (feathers, the folded temple) is left out: opening by ~1 mm, then a straight end
   { const xe = x1 + Math.max(minRim * px, w[0] || 0) + px, tall = Math.round(11 * px / st); let top = -1; for (let i = Math.ceil((xe - um) / st); i < nx; i++){ let b = null, s0 = -1; for (let j = 0; j < ny; j++){ const on = G[j * nx + i] < 0; if (on && s0 < 0) s0 = j; if ((!on || j === ny - 1) && s0 >= 0){ if (!b || j - s0 > b[1] - b[0]) b = [s0, j]; s0 = -1; } } if (!b) continue; if (top < 0) top = b[0]; for (let j = top + tall; j < ny; j++) G[j * nx + i] = Math.max(G[j * nx + i], Math.min(3, j - top - tall + .5)); } }   // no end piece is taller than ~11 mm: what hangs below it is the temple
