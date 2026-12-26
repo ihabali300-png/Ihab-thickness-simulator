@@ -450,7 +450,7 @@ function hingeUp(o){ let s=0; for(const f of o.F){ let xm=-1e9,y0=1e9,y1=-1e9; f
 /* ---- 10) the learned reader (frame-net.js) in front of everything above: page found here, shape read by the network, the line tracer only steps in when the network finds no pair of lenses ---- */
 import { netInput, openings, frontLine, rimWidths, wires, hingeAt, lensTint, NET } from './frame-net.js';
 function netFront(o,u){ // u: page px per real mm
-  const Pf=pen(o.P,u), xs=Pf.map(p=>p[0]), ys=Pf.map(p=>p[1]), bx=(Math.min(...xs)+Math.max(...xs))/2, by=(Math.min(...ys)+Math.max(...ys))/2, hw=(Math.max(...xs)-Math.min(...xs))/2, hh=(Math.max(...ys)-Math.min(...ys))/2;
+  const Pf=o.kind==='rimless'?pen(o.P,u,12,20):pen(o.P,u), xs=Pf.map(p=>p[0]), ys=Pf.map(p=>p[1]), bx=(Math.min(...xs)+Math.max(...xs))/2, by=(Math.min(...ys)+Math.max(...ys))/2, hw=(Math.max(...xs)-Math.min(...xs))/2, hh=(Math.max(...ys)-Math.min(...ys))/2;
   const rw=rimWidths(o.B,o.F,Pf), line=o.kind==='rimless'?null:frontLine(o.B,o.F,Pf,u,o.kind==='plastic'?.9:.4,rw.wd), med=v=>{ v=v.slice().sort((a,b)=>a-b); return v.length?v[v.length>>1]:0; }, pick=f=>med(rw.wd.filter((_,i)=>!rw.skip[i]&&f(rw.nrm[i])));
   let bridge=null; if(line){ const L=line.line, um=line.um, half=bx-um, nas=pick(n=>n[0]<-.6)||rw.med, lim=Math.max(6,half-hw-nas*.8), mid=L.reduce((b,p,i)=>p[0]>L[b][0]?i:b,0), top=L.slice(0,mid), bot=L.slice(mid).reverse(), yat=(Q,x)=>{ for(let i=1;i<Q.length;i++) if(Q[i][0]>=x){ const t=(x-Q[i-1][0])/(Q[i][0]-Q[i-1][0]||1); return Q[i-1][1]+(Q[i][1]-Q[i-1][1])*Math.max(0,Math.min(1,t)); } return Q[Q.length-1][1]; };
     const prof=[]; for(let k=0;k<=8;k++){ const x=um+lim*k/8; prof.push([lim*k/8/Math.max(1,half-hw),-(yat(top,x)-by)/hh,-(yat(bot,x)-by)/hh]); } bridge={prof,px:L[L.length-1][1]-L[0][1]}; }
@@ -466,8 +466,21 @@ export function calm(P,u){ const n=P.length, cr=(o,a,b)=>(P[a][0]-P[o][0])*(P[b]
   const id=[...new Set([...half(ord),...half(ord.slice().reverse())])].sort((a,b)=>a-b), Q=P.map(p=>p.slice()); let hit=false;
   id.forEach((a,k)=>{ const b=id[(k+1)%id.length], m=(b-a+n)%n; if(m<3) return; const A=P[a],B=P[b],l=Math.hypot(B[0]-A[0],B[1]-A[1])||1, nx=-(B[1]-A[1])/l, ny=(B[0]-A[0])/l, d=[]; for(let j=1;j<m;j++){ const p=P[(a+j)%n]; d.push((p[0]-A[0])*nx+(p[1]-A[1])*ny); } const mx=Math.max(...d.map(Math.abs))/u; if(mx<.03) return; const t=Math.max(0,Math.min(1,(mx-.35)/.55)), keep=t*t*(3-2*t); if(keep>=1) return; hit=true; d.forEach((v,j)=>{ const i=(a+j+1)%n; Q[i][0]-=nx*v*(1-keep); Q[i][1]-=ny*v*(1-keep); }); });
   return hit?fair(Q,u,{lam:OPT.nl}):P; }
+/* rimless: the network knows where the lens is but rounds its corners by up to half a millimetre. The photo itself is sharper: along the normal of every point look for the step
+   from the lens edge to the lit page, on both lenses; points hidden by hardware, pads or glare keep their neighbours' correction */
+export function snapEdge(P0,F,h,g,W,H,u){ const P=fair(P0,u,{lam:4}), n=P.length, c=centroid(P), S=(f,x,y)=>{ const q=place(f,x,y),p=ap(h,q[0]/PPM,q[1]/PPM),X=clamp(p[0],0,W-1.001),Y=clamp(p[1],0,H-1.001),a=X|0,b=Y|0,s=X-a,t=Y-b,i=b*W+a; return (g[i]*(1-s)+g[i+1]*s)*(1-t)+(g[i+W]*(1-s)+g[i+W+1]*s)*t; };
+  const nr=P.map((p,i)=>{ const a=P[(i+n-2)%n],b=P[(i+2)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1; let x=(b[1]-a[1])/l,y=-(b[0]-a[0])/l; return x*(p[0]-c[0])+y*(p[1]-c[1])<0?[-x,-y]:[x,y]; });
+  const look=(f,i)=>{ let bv=0,bo=null; const L=[]; for(let o=-8;o<=10;o+=.25) L.push(S(f,P[i][0]+nr[i][0]*o,P[i][1]+nr[i][1]*o)); for(let k=8;k<L.length-9;k++){ const v=(L[k+5]+L[k+7])/2-(L[k-5]+L[k-3])/2; if(v>bv){ bv=v; bo=-8+k*.25; } } return bv>18?bo:null; };
+  const raw=P.map((_,i)=>{ const v=F.map(f=>look(f,i)); if(v[0]===null||v[1]===null) return v[0]??v[1]; return Math.abs(v[0]-v[1])<2.5?(v[0]+v[1])/2:null; });
+  const mid=raw.map((v,i)=>{ if(v===null) return null; const w=[]; for(let k=-4;k<=4;k++){ const z=raw[(i+k+n)%n]; if(z!==null) w.push(z); } w.sort((a,b)=>a-b); return w.length>=4&&Math.abs(v-w[w.length>>1])<1.2?v:null; }); if(mid.filter(v=>v!==null).length<n*.45) return P0;
+  const Q=P.map((p,i)=>mid[i]===null?null:[p[0]+nr[i][0]*mid[i],p[1]+nr[i][1]*mid[i]]), out=Q.slice();
+  for(let i=0;i<n;i++) if(Q[i]&&!Q[(i+1)%n]){ let m=1; while(!Q[(i+m)%n]) m++; const e=(i+m)%n, A=Q[i],B=Q[e], back=(k,d)=>{ for(let z=6;z>2;z--){ const q=Q[(k+d*z+2*n)%n]; if(q) return q; } return null; }, a0=back(i,-1), b0=back(e,1); let C=null;
+    // a corner often sits right under the arm that is screwed on it: carry both visible sides on until they meet
+    if(a0&&b0&&m<14){ const ax=A[0]-a0[0],ay=A[1]-a0[1],bx=B[0]-b0[0],by=B[1]-b0[1],d=ax*by-ay*bx; if(Math.abs(d)>1e-6){ const t=((B[0]-A[0])*by-(B[1]-A[1])*bx)/d, s2=((B[0]-A[0])*ay-(B[1]-A[1])*ax)/d; if(t>0&&s2>0){ const X=[A[0]+ax*t,A[1]+ay*t], o=(i+(m>>1))%n, far=(X[0]-P[o][0])*nr[o][0]+(X[1]-P[o][1])*nr[o][1]; if(far<1.6*u&&far>-.5*u) C=X; } } }
+    for(let k=1;k<m;k++){ const t=k/m, z=(i+k)%n; if(C){ const w=1.6, a=(1-t)*(1-t), b=2*t*(1-t)*w, c2=t*t, q=a+b+c2; out[z]=[(A[0]*a+C[0]*b+B[0]*c2)/q,(A[1]*a+C[1]*b+B[1]*c2)/q]; } else { const v=mid[i]*(1-t)+mid[e]*t; out[z]=[P[z][0]+nr[z][0]*v,P[z][1]+nr[z][1]*v]; } } }
+  return out; }
 /* the line as it would be cut: few true corners (weak bumps are the reading's, not the frame's), no dents, and the bending swells and fades evenly in between */
-export const pen=(P,u)=>fair(calm(fair(P,u,{lam:OPT.nl}),u),u,{lam:OPT.ns,even:.1,its:6,sig:.2});
+export const pen=(P,u,nl=OPT.nl,ns=OPT.ns)=>fair(calm(fair(P,u,{lam:nl}),u),u,{lam:ns,even:.1,its:6,sig:.2});
 export async function measureNet(rgba,W,H,o,run,beat=()=>{}){
   const mode=o&&o.mode||'auto', KIND=['plastic','metal','half','rimless'];
   const look=async(px,g,W,H,tilt)=>{ const all=findPages(g,W,H).pages; beat('page'); let pages=all.filter(okPage); if(!pages.length&&tilt) pages=findTilted(g,W,H,beat); if(!pages.length) pages=all.filter(p=>p.J>.65&&p.per[0]>.75).slice(0,1); let best=null;
@@ -479,4 +492,5 @@ export async function measureNet(rgba,W,H,o,run,beat=()=>{}){
     if(b){ r=b.z; rgba=b.c; g=b.q; turn=b.t; [W,H]=[H,W]; } }
   if(!r.ok) return r;
   let bi=0,bv=-1e9; KIND.forEach((n,i)=>{ if(mode==='rim'&&n==='rimless'||mode==='rimless'&&n!=='rimless') return; if(r.K[i]>bv){ bv=r.K[i]; bi=i; } }); r.kind=KIND[bi];
+  if(r.kind==='rimless'&&!(o&&o.raw)) r.P=snapEdge(r.P,r.F,r.page.H,g,W,H,7.8);
   r.r={mean:Math.max(.3,1-r.dis/12),cov:1}; return dress(r,rgba,g,W,H,turn); }

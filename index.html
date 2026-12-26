@@ -982,7 +982,7 @@ function buildEye(eye){
   if (customTint && state.shape === 'custom'){   // sunglass colour as in the photo: darkens what is behind it, row by row
     const g = front.geometry.clone(), q = g.attributes.position, col = new Float32Array(q.count * 4); let y0 = 1e9, y1 = -1e9; for (const p of S){ y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
     for (let i = 0; i < q.count; i++){ const t = Math.max(0, Math.min(5.999, ((y1 - q.getY(i)) / (y1 - y0) - 0.08) / 0.84 * 6)), k = t | 0, f = t - k, v = [0, 1, 2].map(c => customTint[k][c] * (1 - f) + customTint[k + 1][c] * f), l = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], mx = Math.max(...v, 0.05);
-      const c = new THREE.Color().setRGB(...v.map(z => Math.pow(z / mx, 0.8) * (0.14 + 0.4 * l)), THREE.SRGBColorSpace); col.set([c.r, c.g, c.b, Math.max(0, Math.min(0.93, 1.08 - l))], i * 4); }
+      const c = new THREE.Color().setRGB(...v.map(z => Math.pow(z / mx, 0.8) * (0.09 + 0.42 * l)), THREE.SRGBColorSpace); col.set([c.r, c.g, c.b, Math.max(0, Math.min(0.93, 1.08 - l))], i * 4); }
     front.material = back.material = tintLensMat; arFilm.visible = false; g.setAttribute('color', new THREE.BufferAttribute(col, 4)); const m = new THREE.Mesh(g, tintMat); m.renderOrder = 1.5; m.layers.set(1); group.add(m); }
   // ---- Markers: geometric (boxing) centre = always middle of the lens box; customer OC next to it ----
   const marker = (x, y, mat, ringR, arm) => {
@@ -4373,7 +4373,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 128;
+const APP_V = 129;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
