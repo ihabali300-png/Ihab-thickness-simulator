@@ -584,6 +584,8 @@ const lensMat  = new THREE.MeshPhysicalMaterial({
   clearcoat:0, specularIntensity:0.55, specularColor:new THREE.Color(AR_COLORS.green),
   envMapIntensity:0.8, side:THREE.DoubleSide, depthWrite:false
 });
+const tintMat  = new THREE.MeshBasicMaterial({ vertexColors:true, transparent:true, side:THREE.DoubleSide, depthWrite:false });
+const tintLensMat = lensMat.clone(); tintLensMat.opacity = 0.05;   // the clear body almost disappears, its reflections stay
 const edgeMat  = new THREE.MeshStandardMaterial({ color:0xe3ecef, roughness:0.55, transparent:true, opacity:0.72, side:THREE.DoubleSide, depthWrite:false });
 const ocMat    = new THREE.MeshBasicMaterial({ color:0xff2d2d, side:THREE.DoubleSide });
 /* AR residual reflection: a faint additive, view-angle (Fresnel) tinted film + soft glint.
@@ -631,6 +633,7 @@ const PALETTES = {
 };
 const familyOf = f => f === 'plastic' ? 'plastic' : 'metal';
 const DEFAULT_SWATCH = { plastic:'pl_black_g', metal:'mt_gold_g', halfrim:'mt_gray_m', rimless:'mt_silver_g' };
+let customTint = null;   // sunglasses: light let through, 7 rows top → bottom, from the tablet photo
 let photoSw = null;   // the frame's own colour, read from the tablet photo
 function findSwatch(id){
   if (photoSw && photoSw.id === id) return photoSw;
@@ -973,6 +976,11 @@ function buildEye(eye){
   const arFilm = new THREE.Mesh(front.geometry, arMat); arFilm.renderOrder = 3;   // AR sheen on the lens only
   [front, back, edge, arFilm].forEach(m => { m.layers.set(1); if (m !== arFilm) m.renderOrder = 2; group.add(m); });
 
+  if (customTint && state.shape === 'custom'){   // sunglass colour as in the photo: darkens what is behind it, row by row
+    const g = front.geometry.clone(), q = g.attributes.position, col = new Float32Array(q.count * 4); let y0 = 1e9, y1 = -1e9; for (const p of S){ y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    for (let i = 0; i < q.count; i++){ const t = Math.max(0, Math.min(5.999, ((y1 - q.getY(i)) / (y1 - y0) - 0.08) / 0.84 * 6)), k = t | 0, f = t - k, v = [0, 1, 2].map(c => customTint[k][c] * (1 - f) + customTint[k + 1][c] * f), l = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2], mx = Math.max(...v, 0.05);
+      const c = new THREE.Color().setRGB(...v.map(z => Math.pow(z / mx, 0.8) * (0.14 + 0.4 * l)), THREE.SRGBColorSpace); col.set([c.r, c.g, c.b, Math.max(0, Math.min(0.93, 1.08 - l))], i * 4); }
+    front.material = back.material = tintLensMat; arFilm.visible = false; g.setAttribute('color', new THREE.BufferAttribute(col, 4)); const m = new THREE.Mesh(g, tintMat); m.renderOrder = 1.5; m.layers.set(1); group.add(m); }
   // ---- Markers: geometric (boxing) centre = always middle of the lens box; customer OC next to it ----
   const marker = (x, y, mat, ringR, arm) => {
     const z = zFront(x, y) + 0.12;
@@ -1074,7 +1082,8 @@ function buildEye(eye){
   const argmax = f => { let bi = 0, bv = -Infinity; for (let i = 0; i < N; i++){ const v = f(C[i]); if (v > bv){ bv = v; bi = i; } } return bi; };
   const iT = argmax(p => sgnT * p.x - 0.002 * Math.abs(p.y));         // temporal, horizontal meridian
   const iN = argmax(p => sgnN * p.x - 0.002 * Math.abs(p.y));         // nasal
-  const iHinge = type === 'rimless'
+  const photoHinge = type !== 'plastic' && state.shape === 'custom' && customBridge && customBridge.hinge ? customBridge.hinge.y * b : null;
+  const iHinge = photoHinge !== null ? argmax(p => sgnT * p.x - 4 * Math.abs(p.y - photoHinge)) : type === 'rimless'
     ? argmax(p => sgnT * p.x - 0.6 * Math.abs(p.y - 0.12 * b))   // rimless drill-mount temple sits just above mid-height (not the top corner)
     : argmax(p => sgnT * p.x * 0.85 + p.y * 0.5);
   // Bridge: plastic → upper nasal (moulded bridge). Metal / half-rim / rimless → on the nasal side
@@ -1094,7 +1103,14 @@ function buildEye(eye){
       }
     : { hinge: P(C[iHinge], 0, iHinge, mid(iHinge)), bridge: P(C[iBridge], 0, iBridge, mid(iBridge)), pad: P(C[iPad], 0, iPad, mid(iPad)) };
 
-  if (type === 'metal' || type === 'halfrim') pts.bridgeAt = y => { let i0 = -1; for (let i = 0; i < N; i++) if (C[i].x * sgnN > 0 && (i0 < 0 || Math.abs(C[i].y - y) < Math.abs(C[i0].y - y))) i0 = i; const on = fullRim || rimBackZ[i0] !== null; return P(C[i0], on ? nIn + rimW * 0.6 : 0, i0, zf[i0] - (on ? 1.0 : 0.6)); };   // where a photographed bridge wire meets this rim
+  if (type !== 'plastic') pts.bridgeAt = y => { let i0 = -1; for (let i = 0; i < N; i++) if (C[i].x * sgnN > 0 && (i0 < 0 || Math.abs(C[i].y - y) < Math.abs(C[i0].y - y))) i0 = i; const on = fullRim || rimBackZ[i0] !== null; return P(C[i0], on ? nIn + rimW * 0.6 : 0, i0, zf[i0] - (type === 'rimless' ? -0.5 : on ? 1.0 : 0.6)); };   // where a photographed bridge wire meets this rim
+  // drilled mounts: a short arm lying on the lens front, ending in its screw
+  if (type === 'rimless' && state.showFrame && state.shape === 'custom' && customBridge && (customBridge.wire && customBridge.wire.length || customBridge.hinge)){
+    const arm = (y, dir, r) => { let e = 0, bd = 9e9; for (let i = 0; i < N; i++) if (C[i].x * dir > 0 && Math.abs(C[i].y - y) < bd){ bd = Math.abs(C[i].y - y); e = i; } const at = (d) => { const x = C[e].x - dir * d, yy = C[e].y; return new THREE.Vector3(x, yy, zFront(x, yy) + r * 0.7); };
+      addTube(group, [at(-0.4), at(1.6), at(3.6)], r * 0.9, frameMat, 12, 12); const s = new THREE.Mesh(new THREE.SphereGeometry(Math.min(1.15, r * 1.15), 20, 14), hingeMat); s.scale.set(1, 0.7, 1); s.rotation.x = Math.PI / 2; s.position.copy(at(3.8)); s.position.z += r * 0.3; group.add(s); };
+    const w = customBridge.wire && customBridge.wire[0]; if (w) arm(w[w.length - 1][1] * b, sgnN, Math.max(0.6, Math.min(1.4, w[w.length - 1][2])));
+    if (customBridge.hinge) arm(photoHinge, sgnT, Math.max(0.6, Math.min(1.5, customBridge.hinge.r)));
+  }
   // ---- Stats ----
   // temporal protrusion point: the horizontal temporal edge, or (half-rim) the temporal end of the top bar
   let iPT = iT;
@@ -2063,7 +2079,7 @@ window.__ovl = () => { const L = lastTrace, ph = lastPhoto; if (!L || !ph || !cu
 function useTrace(tr, note){
   setTimeout(armReminders, 0);
   if (fairFront && !tr.ownPreview && !tr.manual) try{ const f = fairFront(tr.pts, tr.rim, state.A); window.__flipped = f.flipped; tr = { ...tr, pts:f.pts, rim:f.rim, keepCorners:true }; }catch(e){ console.warn('fair', e); }   // the 3D shows clean designer curves, not the trace's flutter
-  customPts = tr.keepCorners ? tr.pts : smoothOutline(tr.pts); customRim = tr.rim || null; window.__rim = customRim && customRim.map(v => v * state.A); customEP = tr.ep || null; customLine = tr.line || null; customRimMM = tr.rimMM || 0; state.shape = 'custom';
+  customPts = tr.keepCorners ? tr.pts : smoothOutline(tr.pts); customRim = tr.rim || null; window.__rim = customRim && customRim.map(v => v * state.A); customEP = tr.ep || null; customLine = tr.line || null; customTint = tr.tint || null; customRimMM = tr.rimMM || 0; state.shape = 'custom';
   if (customRim && !tr.ownPreview) try{ const o = window.__ovl(); if (o) customPreview = o; }catch(e){}   // preview: inner (green) + outer (orange) edge
   if (tr.aspect > 0.9 && tr.aspect < 2.4) state.B = snap(state.A / tr.aspect, 0.5, 26, 50);
   syncUI(); requestRebuild(); renderShapes();
@@ -3267,7 +3283,10 @@ async function runTabletMeasure(file, opts = {}){
       const sw = swatchFromPhoto(type, fr.rgb, fr.lum); if (sw){ if (/_photo$/.test(sw.id)) photoSw = sw; state.swatch = sw.id; delete swTab[familyOf(type)]; }
       if (type !== 'plastic') wire = type === 'halfrim' ? Math.max(1.2, Math.min(4.6, fr.wTop)) : Math.max(0.9, Math.min(2.6, fr.w));
       if (type === 'plastic' && fr.bridge) customBridge = { dbl:res.dblOverA, top:fr.bridge.prof[0][1], bot:fr.bridge.prof[0][2], prof:fr.bridge.prof };
-      if (type !== 'plastic' && fr.wire && fr.wire.length) customBridge = { dbl:res.dblOverA, wire:fr.wire };
+      if (type !== 'plastic' && (fr.wire && fr.wire.length || fr.hinge)) customBridge = { dbl:res.dblOverA, wire:fr.wire, hinge:fr.hinge };
+    } else if (type === 'rimless' && res.mount){   // the hardware as photographed: bridge, where the temples start, metal colour
+      const m = res.mount; if (m.wire && m.wire.length || m.hinge) customBridge = { dbl:res.dblOverA, wire:m.wire, hinge:m.hinge };
+      if (m.lum && m.lum[1] > 0){ const sw = swatchFromPhoto('rimless', m.rgb, m.lum); if (sw){ state.swatch = sw.id; delete swTab[familyOf(type)]; } }
     }
     state.A = snap(A_val, 0.5, 44, 62); state.B = snap(B_val, 0.5, 26, 50); state.DBL = snap(DBL_val, 0.5, 12, 24);
     customPreview = res.preview;
@@ -3280,7 +3299,7 @@ async function runTabletMeasure(file, opts = {}){
     if (keep && seen === 'rimless') msg += ' — الصورة شكلها رملس، لو كده غيّر نوع الإطار';
     else if (keep && seen !== type) msg += ` — الصورة شكلها ${{ metal:'ميتل', plastic:'بلاستيك', halfrim:'نص إطار' }[seen]}، لو كده غيّر النوع وصوّرها تاني من «إعادة»`;
     else if (!keep && was === 'rimless' && seen !== 'rimless' && opts.pickedRimless) msg += ' — الصورة فيها إطار، فغيّرت النوع من رملس';
-    useTrace({ pts:res.pts, rim:solid ? res.front.rim : null, ep:solid ? res.front.ep : null, line:type === 'plastic' && fr && fr.line ? { pts:fr.line, A:res.A, B:res.A * res.bOverA } : null, rimMM:wire, quality:0.99, aspect:0, corners:res.corners, keepCorners:true, ownPreview:true }, msg);
+    useTrace({ pts:res.pts, rim:solid ? res.front.rim : null, ep:solid ? res.front.ep : null, tint:res.tint, line:type === 'plastic' && fr && fr.line ? { pts:fr.line, A:res.A, B:res.A * res.bOverA } : null, rimMM:wire, quality:0.99, aspect:0, corners:res.corners, keepCorners:true, ownPreview:true }, msg);
     renderSwatches(); applyMaterials();
     window.__tabletRes = { ok:true, A_est:+A_val.toFixed(2), B_est:+B_val.toFixed(2), DBL_est:+DBL_val.toFixed(2), A:state.A, B:state.B, DBL:state.DBL,
       kind:res.kind, by:res.by, frame:type, rimMM:+res.rimMM.toFixed(2), corners:res.corners, conf:+res.conf.toFixed(3), cov:+res.cov.toFixed(3), weak:res.weak, scaleSeen:res.scaleSeen, turn:res.turn, ms:Math.round(res.ms), pts:res.pts, preview:res.preview, outlines:res.outlines, page:res.page };
@@ -4351,7 +4370,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 126;
+const APP_V = 127;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
