@@ -1127,8 +1127,8 @@ function halfFrontOutline(rim, um, bridge, ep){   // u = towards the temple; um 
   const st = 0.6, U0 = um, nx = Math.ceil((u1 + 3 - U0) / st) + 1, V0 = v0 - 3, ny = Math.ceil((v1 + 3 - V0) / st) + 1;
   const L = bridge.length - 1, br = [[um - 6, bridge[0][1]], ...bridge.map(p => [p[0], p[1]]), [bridge[L][0] + 3, bridge[L][1] * 0.7 + bridge[L][2] * 0.3], [bridge[L][0] + 3, bridge[L][1] * 0.3 + bridge[L][2] * 0.7], ...bridge.map(p => [p[0], p[2]]).reverse(), [um - 6, bridge[0][2]]];
   const F = new Float32Array(nx * ny);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){ const x = U0 + i * st, y = V0 + j * st; let d = smin(sdPoly(rim, x, y), sdPoly(br, x, y), 4.5);
-    if (ep){ const cx = (ep.in + ep.tip) / 2, cy = (ep.top + ep.bot) / 2, r = Math.min(2.2, (ep.top - ep.bot) * 0.42), qx = Math.abs(x - cx) - (ep.tip - ep.in) / 2 + r, qy = Math.abs(y - cy) - (ep.top - ep.bot) / 2 + r; d = smin(d, Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(0, Math.max(qx, qy)) - r, 5); }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){ const x = U0 + i * st, y = V0 + j * st; let d = smin(sdPoly(rim, x, y), sdPoly(br, x, y), 7);
+    if (ep){ const cx = (ep.in + ep.tip) / 2, cy = (ep.top + ep.bot) / 2, r = Math.min(2.2, (ep.top - ep.bot) * 0.42), qx = Math.abs(x - cx) - (ep.tip - ep.in) / 2 + r, qy = Math.abs(y - cy) - (ep.top - ep.bot) / 2 + r; d = smin(d, Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(0, Math.max(qx, qy)) - r, 8); }
     F[j * nx + i] = d; }
   // follow the zero line from the bridge's top middle
   const val = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 9 : F[j * nx + i], segs = new Map(), key = (i, j, h) => (j * nx + i) * 2 + h, pt = new Map();
@@ -4378,7 +4378,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 121;
+const APP_V = 122;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

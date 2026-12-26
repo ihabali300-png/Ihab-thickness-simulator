@@ -502,3 +502,11 @@ Ihab on v119: the 3D had kinks at the nose and joins that the real frame does no
 On his frame dark nose pads overlap the lens opening, so the traced line dipped inwards. `flipNasal`: when the nose side dips (curvature < -0.018 /mm) and the temple side does not, the temple curve over the same heights is flipped, moved / turned / scaled onto the good points above and below the dip and bent to the same direction there. Skipped if it would move the line > 2.2 mm.
 - Triggers: his frame (-0.043 / -0.046) yes; 12 real rimless photos, exams 1-2, new and clear sets no (lowest -0.006, a real butterfly shape), 5 mat photos no. Same rule in `fairFront` for mat outlines.
 - Tested on his screenshot crop, not the original photo.
+
+## 19. Outer edge of crystal frames (Claude, 26 Dec 2026, v122)
+Ihab's crystal frame on v121: the outer line cut across the upper nose side. A crystal rim is as bright as the page; only its two border lines show, and the "how far does darkness go" rule lost it.
+- `silhouette`: rewards the outermost thin line and charges for lines left outside (`ek`, `eo`); rays that run into the bridge / endpiece are found by a sudden jump (`sj`), not by "wider than average"; where the two lenses disagree beside the temple the nearer edge wins (`tm`); beside the temple the rim may not bulge past its two corners (`tc`).
+- See-through bridge: top and bottom border lines followed by two smooth paths instead of darkness. Softer joins in `buildPlasticFront` (7 / 8 mm blends).
+- `tools/tablet-lab/oscore.mjs` = first test of the OUTER edge (rim width vs truth, 90th percentile <= 0.8 mm). Before this only the lens opening was scored. `rimcry.py` = 20 crystal frames.
+- Crystal set, tuned half 3/10 -> 7/10, untouched half 9/10 -> 10/10; new set 14/18 -> 16/18. Openings unchanged, 12 real rimless unchanged. Frame type 46/48 (was 47: one thin clear frame now reads metal).
+- Both of Ihab's frames were tested from screenshot crops with the drawn lines removed, not from the original photos.
