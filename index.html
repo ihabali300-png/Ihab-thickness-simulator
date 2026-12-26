@@ -586,6 +586,7 @@ const lensMat  = new THREE.MeshPhysicalMaterial({
 });
 const tintMat  = new THREE.MeshBasicMaterial({ vertexColors:true, transparent:true, side:THREE.DoubleSide, depthWrite:false });
 const tintLensMat = lensMat.clone(); tintLensMat.opacity = 0.05;   // the clear body almost disappears, its reflections stay
+const edgeLineMat = new THREE.MeshBasicMaterial({ color:0xb9c6c4, transparent:true, opacity:0.75, depthWrite:false });
 const edgeMat  = new THREE.MeshStandardMaterial({ color:0xe3ecef, roughness:0.55, transparent:true, opacity:0.72, side:THREE.DoubleSide, depthWrite:false });
 const ocMat    = new THREE.MeshBasicMaterial({ color:0xff2d2d, side:THREE.DoubleSide });
 /* AR residual reflection: a faint additive, view-angle (Fresnel) tinted film + soft glint.
@@ -973,6 +974,8 @@ function buildEye(eye){
     }
   }
   const edge = new THREE.Mesh(buildSweep(edgeRows, true, false), edgeMat);
+  if (type === 'rimless'){   // the polished edge seen from the front is thinner than a pixel and breaks into dots: a fine line keeps the outline whole
+    const loop = new THREE.CatmullRomCurve3(C.filter((_, i) => i % 2 === 0).map(p => new THREE.Vector3(p.x * 0.998, p.y * 0.998, zFront(p.x, p.y) - 0.1)), true, 'centripetal'), line = new THREE.Mesh(new THREE.TubeGeometry(loop, N * 2, 0.17, 8, true), edgeLineMat); line.layers.set(1); line.renderOrder = 2.5; group.add(line); }
   const arFilm = new THREE.Mesh(front.geometry, arMat); arFilm.renderOrder = 3;   // AR sheen on the lens only
   [front, back, edge, arFilm].forEach(m => { m.layers.set(1); if (m !== arFilm) m.renderOrder = 2; group.add(m); });
 
@@ -4370,7 +4373,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 127;
+const APP_V = 128;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

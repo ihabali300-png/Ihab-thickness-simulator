@@ -101,7 +101,7 @@ export function findPages(g,W,H,loose=1){
 export function rectify(g,W,H,Hm,x0=0,y0=0,w=RW,h=RH,ppm=PPM){ const o=new Float32Array(w*h); for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const p=ap(Hm,(x+x0)/ppm,(y+y0)/ppm); const v=bil(g,W,H,clamp(p[0],0,W-1.01),clamp(p[1],0,H-1.01)); o[y*w+x]=v; } return o; }
 
 /* ---- 3) line evidence in 16 directions (a lens edge = a long thin line, dark or bright) ---- */
-export const OPT={nl:6,bm:11,tc:5,tn:.4,sj:12,tm:5,ek:2,eo:.35,em:4,dip:-.003,dipT:-.018,fmv:2.2,fl:18,fo:45,fs:.15,fr:1.5,fi:18,ln:.014,eb:6.4,t0:.045,t1:.14,eg:3,mc:6000,mr:3,md:6,pv:1.3,br:18,rs:2.5,rh:6,brim:0,gap:9,lm:.72,inn:1,i0:5,i1:44,ic:.93,im:.85,is:14,bl:44,bk:.012,bx:.2};
+export const OPT={nl:30,ns:60,bm:11,tc:5,tn:.4,sj:12,tm:5,ek:2,eo:.35,em:4,dip:-.003,dipT:-.018,fmv:2.2,fl:18,fo:45,fs:.15,fr:1.5,fi:18,ln:.014,eb:6.4,t0:.045,t1:.14,eg:3,mc:6000,mr:3,md:6,pv:1.3,br:18,rs:2.5,rh:6,brim:0,gap:9,lm:.72,inn:1,i0:5,i1:44,ic:.93,im:.85,is:14,bl:44,bk:.012,bx:.2};
 const ND=16, E0=.33;   // evidence is 0..1; a path must average more than E0 to be worth drawing
 // direction index 0..ND-1 plus sign: signed maps (full-rim frames) know which side is the lens
 const dsg=z=>{ const k=((Math.round(z/(Math.PI/ND))%(2*ND))+2*ND)%(2*ND); return k>=ND?[k-ND,-1]:[k,1]; };
@@ -374,18 +374,18 @@ export function trace(g,W,H,tilt=true,mode='auto'){ const all=findPages(g,W,H).p
 
 /* ---- 8b) fairing: frames are drawn from straight runs and arcs, so the bend of the line must not flutter. Smallest change of curvature that still explains the photo;
    short disagreements (pads, clips, glare) are outvoted, long ones and real corners stay. P: closed outline, u = px per real mm ---- */
-export function fair(P0,u,{lam=OPT.fl,sig=OPT.fs}={}){ const N=180; let P=resample(P0,N); const A=P.map(p=>p.slice());
+export function fair(P0,u,{lam=OPT.fl,sig=OPT.fs,even=0,its=OPT.fi}={}){ const N=180; let P=resample(P0,N); const A=P.map(p=>p.slice());
   const len=Q=>Q.reduce((s,p,i)=>s+Math.hypot(Q[(i+1)%N][0]-p[0],Q[(i+1)%N][1]-p[1]),0);
   const near=(p)=>{ let b=1e9,q=null; for(let i=0;i<N;i++){ const a=A[i],c=A[(i+1)%N],vx=c[0]-a[0],vy=c[1]-a[1],t=clamp(((p[0]-a[0])*vx+(p[1]-a[1])*vy)/(vx*vx+vy*vy||1),0,1),x=a[0]+vx*t,y=a[1]+vy*t,d=(p[0]-x)**2+(p[1]-y)**2; if(d<b){b=d;q=[x,y];} } return q; };
-  for(let it=0;it<OPT.fi;it++){ const h=len(P)/N/u, nr=P.map((p,i)=>{ const a=P[(i+N-1)%N],b=P[(i+1)%N],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1; return [(b[1]-a[1])/l,-(b[0]-a[0])/l]; });
+  for(let it=0;it<its;it++){ const h=len(P)/N/u, nr=P.map((p,i)=>{ const a=P[(i+N-1)%N],b=P[(i+1)%N],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1; return [(b[1]-a[1])/l,-(b[0]-a[0])/l]; });
     const e=P.map((p,i)=>{ const q=near(p); return ((q[0]-p[0])*nr[i][0]+(q[1]-p[1])*nr[i][1])/u; });
     const k=P.map((p,i)=>{ const a=P[(i+N-1)%N],b=P[(i+1)%N]; let t=Math.atan2(b[1]-p[1],b[0]-p[0])-Math.atan2(p[1]-a[1],p[0]-a[0]); while(t>Math.PI)t-=2*Math.PI; while(t<-Math.PI)t+=2*Math.PI; return t/h; });
     const s0=nr[0][0]*(P[0][0]-centroid(P)[0])+nr[0][1]*(P[0][1]-centroid(P)[1])>0?1:-1, area=P.reduce((s,p,i)=>{const b=P[(i+1)%N];return s+p[0]*b[1]-p[1]*b[0];},0), sg=area>0?1:-1;
     // turning k changes by -sg*d'' when the points move d along nr
     const M=Array.from({length:N},()=>new Float64Array(N)), r=new Float64Array(N);
     for(let i=0;i<N;i++){ const w=h/(sig*sig)/(1+(e[i]/(OPT.fr*sig))**2)**1.5; M[i][i]+=w; r[i]+=w*e[i]; M[i][i]+=.5; }
-    const eps=.004+.05*Math.pow(.6,it), c=-1/(h*h); // d(k_i)=c'(d_{i-1}-2d_i+d_{i+1})
-    for(let i=0;i<N;i++){ const j=(i+1)%N, g=k[j]-k[i], w=lam/Math.sqrt(g*g+eps*eps), id=[(i+N-1)%N,i,j,(i+2)%N], cf=[-1,3,-3,1].map(v=>v*c); for(let a=0;a<4;a++){ for(let b=0;b<4;b++) M[id[a]][id[b]]+=w*cf[a]*cf[b]; r[id[a]]-=w*cf[a]*g*1; } }
+    const eps=even||.004+.05*Math.pow(.6,it), c=-1/(h*h); // d(k_i)=c'(d_{i-1}-2d_i+d_{i+1})
+    for(let i=0;i<N;i++){ const j=(i+1)%N, g=k[j]-k[i], w=lam/(even||Math.sqrt(g*g+eps*eps)), id=[(i+N-1)%N,i,j,(i+2)%N], cf=[-1,3,-3,1].map(v=>v*c); for(let a=0;a<4;a++){ for(let b=0;b<4;b++) M[id[a]][id[b]]+=w*cf[a]*cf[b]; r[id[a]]-=w*cf[a]*g*1; } }
     for(let i=0;i<N;i++){ const p=M[i][i]; for(let q=i+1;q<N;q++){ const f=M[q][i]/p; if(!f) continue; for(let z=i;z<N;z++) M[q][z]-=f*M[i][z]; r[q]-=f*r[i]; } }
     const d=new Float64Array(N); for(let i=N-1;i>=0;i--){ let s=r[i]; for(let z=i+1;z<N;z++) s-=M[i][z]*d[z]; d[i]=s/M[i][i]; }
     P=resample(P.map((p,i)=>{ const v=clamp(d[i],-1,1)*u; return [p[0]+nr[i][0]*v,p[1]+nr[i][1]*v]; }),N); }
@@ -450,7 +450,7 @@ function hingeUp(o){ let s=0; for(const f of o.F){ let xm=-1e9,y0=1e9,y1=-1e9; f
 /* ---- 10) the learned reader (frame-net.js) in front of everything above: page found here, shape read by the network, the line tracer only steps in when the network finds no pair of lenses ---- */
 import { netInput, openings, frontLine, rimWidths, wires, hingeAt, lensTint, NET } from './frame-net.js';
 function netFront(o,u){ // u: page px per real mm
-  const Pf=calm(fair(o.P,u,{lam:o.kind==='rimless'?3:OPT.nl}),u), xs=Pf.map(p=>p[0]), ys=Pf.map(p=>p[1]), bx=(Math.min(...xs)+Math.max(...xs))/2, by=(Math.min(...ys)+Math.max(...ys))/2, hw=(Math.max(...xs)-Math.min(...xs))/2, hh=(Math.max(...ys)-Math.min(...ys))/2;
+  const Pf=pen(o.P,u), xs=Pf.map(p=>p[0]), ys=Pf.map(p=>p[1]), bx=(Math.min(...xs)+Math.max(...xs))/2, by=(Math.min(...ys)+Math.max(...ys))/2, hw=(Math.max(...xs)-Math.min(...xs))/2, hh=(Math.max(...ys)-Math.min(...ys))/2;
   const rw=rimWidths(o.B,o.F,Pf), line=o.kind==='rimless'?null:frontLine(o.B,o.F,Pf,u,o.kind==='plastic'?.9:.4,rw.wd), med=v=>{ v=v.slice().sort((a,b)=>a-b); return v.length?v[v.length>>1]:0; }, pick=f=>med(rw.wd.filter((_,i)=>!rw.skip[i]&&f(rw.nrm[i])));
   let bridge=null; if(line){ const L=line.line, um=line.um, half=bx-um, nas=pick(n=>n[0]<-.6)||rw.med, lim=Math.max(6,half-hw-nas*.8), mid=L.reduce((b,p,i)=>p[0]>L[b][0]?i:b,0), top=L.slice(0,mid), bot=L.slice(mid).reverse(), yat=(Q,x)=>{ for(let i=1;i<Q.length;i++) if(Q[i][0]>=x){ const t=(x-Q[i-1][0])/(Q[i][0]-Q[i-1][0]||1); return Q[i-1][1]+(Q[i][1]-Q[i-1][1])*Math.max(0,Math.min(1,t)); } return Q[Q.length-1][1]; };
     const prof=[]; for(let k=0;k<=8;k++){ const x=um+lim*k/8; prof.push([lim*k/8/Math.max(1,half-hw),-(yat(top,x)-by)/hh,-(yat(bot,x)-by)/hh]); } bridge={prof,px:L[L.length-1][1]-L[0][1]}; }
@@ -466,6 +466,8 @@ export function calm(P,u){ const n=P.length, cr=(o,a,b)=>(P[a][0]-P[o][0])*(P[b]
   const id=[...new Set([...half(ord),...half(ord.slice().reverse())])].sort((a,b)=>a-b), Q=P.map(p=>p.slice()); let hit=false;
   id.forEach((a,k)=>{ const b=id[(k+1)%id.length], m=(b-a+n)%n; if(m<3) return; const A=P[a],B=P[b],l=Math.hypot(B[0]-A[0],B[1]-A[1])||1, nx=-(B[1]-A[1])/l, ny=(B[0]-A[0])/l, d=[]; for(let j=1;j<m;j++){ const p=P[(a+j)%n]; d.push((p[0]-A[0])*nx+(p[1]-A[1])*ny); } const mx=Math.max(...d.map(Math.abs))/u; if(mx<.03) return; const t=Math.max(0,Math.min(1,(mx-.35)/.55)), keep=t*t*(3-2*t); if(keep>=1) return; hit=true; d.forEach((v,j)=>{ const i=(a+j+1)%n; Q[i][0]-=nx*v*(1-keep); Q[i][1]-=ny*v*(1-keep); }); });
   return hit?fair(Q,u,{lam:OPT.nl}):P; }
+/* the line as it would be cut: few true corners (weak bumps are the reading's, not the frame's), no dents, and the bending swells and fades evenly in between */
+export const pen=(P,u)=>fair(calm(fair(P,u,{lam:OPT.nl}),u),u,{lam:OPT.ns,even:.1,its:6,sig:.2});
 export async function measureNet(rgba,W,H,o,run,beat=()=>{}){
   const mode=o&&o.mode||'auto', KIND=['plastic','metal','half','rimless'];
   const look=async(px,g,W,H,tilt)=>{ const all=findPages(g,W,H).pages; beat('page'); let pages=all.filter(okPage); if(!pages.length&&tilt) pages=findTilted(g,W,H,beat); if(!pages.length) pages=all.filter(p=>p.J>.65&&p.per[0]>.75).slice(0,1); let best=null;
