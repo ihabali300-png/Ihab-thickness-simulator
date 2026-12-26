@@ -497,3 +497,8 @@ Ihab on v119: the 3D had kinks at the nose and joins that the real frame does no
 - Clear frames write depth, front drawn first: one layer, no seams.
 - Accuracy vs v119 at `fl` 30 (heavier than shipped): exam 1 22/24 (was 21), exam 2 18/24, new set 22/24, clear set 12/14 within 1 mm: smoothing did not cost accuracy; sharp corners move about half a mm or less at the shipped setting.
 - Known: `window.__frontFail` counts fallbacks (0 in the final runs).
+
+## 18. The nose side copies the temple side (Ihab's idea, 26 Dec 2026, v121)
+On his frame dark nose pads overlap the lens opening, so the traced line dipped inwards. `flipNasal`: when the nose side dips (curvature < -0.018 /mm) and the temple side does not, the temple curve over the same heights is flipped, moved / turned / scaled onto the good points above and below the dip and bent to the same direction there. Skipped if it would move the line > 2.2 mm.
+- Triggers: his frame (-0.043 / -0.046) yes; 12 real rimless photos, exams 1-2, new and clear sets no (lowest -0.006, a real butterfly shape), 5 mat photos no. Same rule in `fairFront` for mat outlines.
+- Tested on his screenshot crop, not the original photo.

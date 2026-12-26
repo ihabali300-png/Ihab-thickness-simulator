@@ -2055,7 +2055,7 @@ window.__ovl = () => { const L = lastTrace, ph = lastPhoto; if (!L || !ph || !cu
   g.lineJoin = 'round'; line(P, '#a3e635'); if (rim) line(O, '#fb923c'); return c.toDataURL('image/jpeg', 0.85); };
 function useTrace(tr, note){
   setTimeout(armReminders, 0);
-  if (fairFront && !tr.ownPreview && !tr.manual) try{ const f = fairFront(tr.pts, tr.rim, state.A); tr = { ...tr, pts:f.pts, rim:f.rim, keepCorners:true }; }catch(e){ console.warn('fair', e); }   // the 3D shows clean designer curves, not the trace's flutter
+  if (fairFront && !tr.ownPreview && !tr.manual) try{ const f = fairFront(tr.pts, tr.rim, state.A); window.__flipped = f.flipped; tr = { ...tr, pts:f.pts, rim:f.rim, keepCorners:true }; }catch(e){ console.warn('fair', e); }   // the 3D shows clean designer curves, not the trace's flutter
   customPts = tr.keepCorners ? tr.pts : smoothOutline(tr.pts); customRim = tr.rim || null; window.__rim = customRim && customRim.map(v => v * state.A); customEP = tr.ep || null; customRimMM = tr.rimMM || 0; state.shape = 'custom';
   if (customRim && !tr.ownPreview) try{ const o = window.__ovl(); if (o) customPreview = o; }catch(e){}   // preview: inner (green) + outer (orange) edge
   if (tr.aspect > 0.9 && tr.aspect < 2.4) state.B = snap(state.A / tr.aspect, 0.5, 26, 50);
@@ -4378,7 +4378,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 120;
+const APP_V = 121;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
