@@ -3294,8 +3294,8 @@ async function runTabletMeasure(file, opts = {}){
     say('📱 برسم العدسة وبقيسها…'); await new Promise(r => setTimeout(r, 30));
     tabletMod = tabletMod || await import('./ai/tablet-measure.js');
     const imgEl = new Image(), imgUrl = URL.createObjectURL(file);
-    try{ await new Promise((ok, er) => { imgEl.onload = ok; imgEl.onerror = er; imgEl.src = imgUrl; }); } finally { URL.revokeObjectURL(imgUrl); }
-    const res = await tabletMod.measureTablet(imgEl, { turns:!opts.quiet, mode:framePicked && state.frame !== 'rimless' ? 'rim' : 'auto' });
+    try{ await new Promise((ok, er) => { imgEl.onload = ok; imgEl.onerror = () => er(new Error('image')); setTimeout(() => er(new Error('image slow')), 20000); imgEl.src = imgUrl; }); } finally { URL.revokeObjectURL(imgUrl); }
+    const res = await tabletMod.measureTablet(imgEl, { turns:!opts.quiet, mode:framePicked && state.frame !== 'rimless' ? 'rim' : 'auto', onStage:st => st === 'again' ? say('📱 الموبايل وقّف القراءة — بعيدها تاني لوحدي…') : st === 'lines' ? say('📱 الفريم صعب شوية — بجرّب طريقة تانية…') : 0 });
     if (!res.ok){ window.__tabletRes = res; if (!opts.quiet) say('⚠️ ' + res.reason); return res; }
     const typed = opts.A > 35 && opts.A < 70, A_val = typed ? opts.A : res.A * tabFix();
     if (typed) learnTabFix(opts.A / res.A);
@@ -4393,7 +4393,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 124;
+const APP_V = 125;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

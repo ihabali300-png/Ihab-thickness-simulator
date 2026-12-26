@@ -336,7 +336,7 @@ export function content(r,w,h){ const bg=boxBlur(r,w,h,14,14),hp=new Float32Arra
 
 /* ---- 8) photo -> outline ---- */
 const okPage=p=>p.guess||p.J>.8&&p.min>.6;
-function findTilted(g,W,H){ for(const dg of [4,-4,8,-8]){ const c=Math.cos(dg*Math.PI/180),s=Math.sin(dg*Math.PI/180),r=new Float32Array(W*H),X=W/2,Y=H/2; // phone held a little twisted
+function findTilted(g,W,H,beat){ for(const dg of [4,-4,8,-8]){ beat&&beat("tilt"); const c=Math.cos(dg*Math.PI/180),s=Math.sin(dg*Math.PI/180),r=new Float32Array(W*H),X=W/2,Y=H/2; // phone held a little twisted
     for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const u=X+c*(x-X)-s*(y-Y),v=Y+s*(x-X)+c*(y-Y); const q=bil(g,W,H,u,v); r[y*W+x]=q===q?q:0; }
     const P=findPages(r,W,H,2).pages.filter(okPage); if(P.length) return P.map(p=>{ const q=p.q.map(([x,y])=>[X+c*(x-X)-s*(y-Y),Y+s*(x-X)+c*(y-Y)]); return {...p,q,H:homography([[0,0],[PAGE.W,0],[PAGE.W,PAGE.H],[0,PAGE.H]],q)}; }); }
   return []; }
@@ -459,9 +459,9 @@ function netFront(o,u){ // u: page px per real mm
   const n=NET.W*NET.H, wh=[[],[],[]], c=[[],[],[]], lum=[]; for(let i=0;i<n;i+=1){ const out=o.B[i]<-4&&o.A[i]<-4, inn=o.B[i]>1.5&&o.A[i]<-1.5; if(!out&&!inn||(out&&i%7)) continue; const y=(i/NET.W|0), x=i%NET.W; if(y<8||y>NET.H-9||x<18||x>NET.W-19) continue; const v=[0,1,2].map(q=>o.X[i+q*n]*70+140); (out?wh:c).forEach((l,q)=>l.push(v[q])); }
   const w3=wh.map(med), rgb=c.map((l,q)=>med(l)/(w3[q]||200)); for(let i=0;i<c[0].length;i++) lum.push(.3*c[0][i]/(w3[0]||200)+.59*c[1][i]/(w3[1]||200)+.11*c[2][i]/(w3[2]||200)); lum.sort((a,b)=>a-b);
   return { Pf, bx, by, line, wire, bridge, ep:null, rgb, lum:lum.length?[.2,.5,.8].map(t=>lum[lum.length*t|0]):[0,0,0], w:rw.med, wTop:pick(n=>n[1]<-.6)||rw.med, wBot:pick(n=>n[1]>.6), s:{ P:Pf, nrm:rw.nrm, wd:rw.wd } }; }
-export async function measureNet(rgba,W,H,o,run){
+export async function measureNet(rgba,W,H,o,run,beat=()=>{}){
   const mode=o&&o.mode||'auto', KIND=['plastic','metal','half','rimless'];
-  const look=async(px,g,W,H,tilt)=>{ const all=findPages(g,W,H).pages; let pages=all.filter(okPage); if(!pages.length&&tilt) pages=findTilted(g,W,H); if(!pages.length) pages=all.filter(p=>p.J>.65&&p.per[0]>.75).slice(0,1); let best=null;
+  const look=async(px,g,W,H,tilt)=>{ const all=findPages(g,W,H).pages; beat('page'); let pages=all.filter(okPage); if(!pages.length&&tilt) pages=findTilted(g,W,H,beat); if(!pages.length) pages=all.filter(p=>p.J>.65&&p.per[0]>.75).slice(0,1); let best=null;
     for(const p of pages.slice(0,3)){ const X=netInput(px,W,H,p.H), {A,B,K}=await run(X), q=openings(A); if(!q) continue; let s=0; for(let i=0;i<A.length;i+=5) if(A[i]>0) s+=Math.min(4,A[i]); const sc=s/(1+q.dis/6); if(!best||sc>best.sc) best={ok:true,net:true,page:p,X,A,B,K,...q,sc}; }
     return best||(pages.length?{ok:false,reason:'frame'}:{ok:false,reason:'page'}); };
   let g=toGray(rgba,W,H), turn=0, r=await look(rgba,g,W,H,true);

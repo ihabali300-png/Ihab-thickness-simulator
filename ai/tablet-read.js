@@ -10,7 +10,9 @@ const net = () => ready = ready || (async () => {
   const s = await ort.InferenceSession.create(new Uint8Array(await f.arrayBuffer()), { executionProviders:['wasm'], graphOptimizationLevel:'all' }), n = NET.W * NET.H;
   return async X => { const r = await s.run({ x:new ort.Tensor('float32', X, [1, 3, NET.H, NET.W]) }); return { A:r.m.data.slice(0, n), B:r.m.data.slice(n, 2 * n), K:Array.from(r.k.data) }; };
 })().catch(e => { ready = null; throw e; });
-export async function readTablet(buf, W, H, o){
-  try{ const r = await measureNet(new Uint8ClampedArray(buf), W, H, o, await net()); if (r.ok) return r; }catch(e){ console.warn('net', e); }
-  return measure(new Uint8ClampedArray(buf), W, H, o);
+export async function readTablet(buf, W, H, o, beat){
+  try{ const run = await net(); if (beat) beat('net'); const r = await measureNet(new Uint8ClampedArray(buf), W, H, o, run, beat);
+    if (r.ok || r.reason === 'page') return r;   // no page: the older reader looks for the page the same way, asking it again only costs time
+  }catch(e){ console.warn('net', e); }
+  if (beat) beat('lines'); return measure(new Uint8ClampedArray(buf), W, H, o);
 }
