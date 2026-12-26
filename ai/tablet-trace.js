@@ -450,7 +450,7 @@ function hingeUp(o){ let s=0; for(const f of o.F){ let xm=-1e9,y0=1e9,y1=-1e9; f
 /* ---- 10) the learned reader (frame-net.js) in front of everything above: page found here, shape read by the network, the line tracer only steps in when the network finds no pair of lenses ---- */
 import { netInput, openings, frontLine, rimWidths, wires, NET } from './frame-net.js';
 function netFront(o,u){ // u: page px per real mm
-  const Pf=fair(o.P,u,{lam:OPT.nl}), xs=Pf.map(p=>p[0]), ys=Pf.map(p=>p[1]), bx=(Math.min(...xs)+Math.max(...xs))/2, by=(Math.min(...ys)+Math.max(...ys))/2, hw=(Math.max(...xs)-Math.min(...xs))/2, hh=(Math.max(...ys)-Math.min(...ys))/2;
+  const Pf=calm(fair(o.P,u,{lam:OPT.nl}),u), xs=Pf.map(p=>p[0]), ys=Pf.map(p=>p[1]), bx=(Math.min(...xs)+Math.max(...xs))/2, by=(Math.min(...ys)+Math.max(...ys))/2, hw=(Math.max(...xs)-Math.min(...xs))/2, hh=(Math.max(...ys)-Math.min(...ys))/2;
   const rw=rimWidths(o.B,o.F,Pf), line=o.kind==='rimless'?null:frontLine(o.B,o.F,Pf,u,o.kind==='plastic'?.9:.4,rw.wd), med=v=>{ v=v.slice().sort((a,b)=>a-b); return v.length?v[v.length>>1]:0; }, pick=f=>med(rw.wd.filter((_,i)=>!rw.skip[i]&&f(rw.nrm[i])));
   let bridge=null; if(line){ const L=line.line, um=line.um, half=bx-um, nas=pick(n=>n[0]<-.6)||rw.med, lim=Math.max(6,half-hw-nas*.8), mid=L.reduce((b,p,i)=>p[0]>L[b][0]?i:b,0), top=L.slice(0,mid), bot=L.slice(mid).reverse(), yat=(Q,x)=>{ for(let i=1;i<Q.length;i++) if(Q[i][0]>=x){ const t=(x-Q[i-1][0])/(Q[i][0]-Q[i-1][0]||1); return Q[i-1][1]+(Q[i][1]-Q[i-1][1])*Math.max(0,Math.min(1,t)); } return Q[Q.length-1][1]; };
     const prof=[]; for(let k=0;k<=8;k++){ const x=um+lim*k/8; prof.push([lim*k/8/Math.max(1,half-hw),-(yat(top,x)-by)/hh,-(yat(bot,x)-by)/hh]); } bridge={prof,px:L[L.length-1][1]-L[0][1]}; }
@@ -459,6 +459,12 @@ function netFront(o,u){ // u: page px per real mm
   const n=NET.W*NET.H, wh=[[],[],[]], c=[[],[],[]], lum=[]; for(let i=0;i<n;i+=1){ const out=o.B[i]<-4&&o.A[i]<-4, inn=o.B[i]>1.5&&o.A[i]<-1.5; if(!out&&!inn||(out&&i%7)) continue; const y=(i/NET.W|0), x=i%NET.W; if(y<8||y>NET.H-9||x<18||x>NET.W-19) continue; const v=[0,1,2].map(q=>o.X[i+q*n]*70+140); (out?wh:c).forEach((l,q)=>l.push(v[q])); }
   const w3=wh.map(med), rgb=c.map((l,q)=>med(l)/(w3[q]||200)); for(let i=0;i<c[0].length;i++) lum.push(.3*c[0][i]/(w3[0]||200)+.59*c[1][i]/(w3[1]||200)+.11*c[2][i]/(w3[2]||200)); lum.sort((a,b)=>a-b);
   return { Pf, bx, by, line, wire, bridge, ep:null, rgb, lum:lum.length?[.2,.5,.8].map(t=>lum[lum.length*t|0]):[0,0,0], w:rw.med, wTop:pick(n=>n[1]<-.6)||rw.med, wBot:pick(n=>n[1]>.6), s:{ P:Pf, nrm:rw.nrm, wd:rw.wd } }; }
+/* a lens edge bends outwards all the way round. A dent shallower than ~0.35 mm is reading noise (glare, end piece, shadow) and is taken out;
+   from there to 0.9 mm it fades in, deeper ones are the frame's real design and stay as they are */
+export function calm(P,u){ const n=P.length, cr=(o,a,b)=>(P[a][0]-P[o][0])*(P[b][1]-P[o][1])-(P[a][1]-P[o][1])*(P[b][0]-P[o][0]), ord=P.map((_,i)=>i).sort((a,b)=>P[a][0]-P[b][0]||P[a][1]-P[b][1]), half=l=>{ const h=[]; for(const p of l){ while(h.length>1&&cr(h[h.length-2],h[h.length-1],p)<=0) h.pop(); h.push(p); } h.pop(); return h; };
+  const id=[...new Set([...half(ord),...half(ord.slice().reverse())])].sort((a,b)=>a-b), Q=P.map(p=>p.slice()); let hit=false;
+  id.forEach((a,k)=>{ const b=id[(k+1)%id.length], m=(b-a+n)%n; if(m<3) return; const A=P[a],B=P[b],l=Math.hypot(B[0]-A[0],B[1]-A[1])||1, nx=-(B[1]-A[1])/l, ny=(B[0]-A[0])/l, d=[]; for(let j=1;j<m;j++){ const p=P[(a+j)%n]; d.push((p[0]-A[0])*nx+(p[1]-A[1])*ny); } const mx=Math.max(...d.map(Math.abs))/u; if(mx<.03) return; const t=Math.max(0,Math.min(1,(mx-.35)/.55)), keep=t*t*(3-2*t); if(keep>=1) return; hit=true; d.forEach((v,j)=>{ const i=(a+j+1)%n; Q[i][0]-=nx*v*(1-keep); Q[i][1]-=ny*v*(1-keep); }); });
+  return hit?fair(Q,u,{lam:OPT.nl}):P; }
 export async function measureNet(rgba,W,H,o,run,beat=()=>{}){
   const mode=o&&o.mode||'auto', KIND=['plastic','metal','half','rimless'];
   const look=async(px,g,W,H,tilt)=>{ const all=findPages(g,W,H).pages; beat('page'); let pages=all.filter(okPage); if(!pages.length&&tilt) pages=findTilted(g,W,H,beat); if(!pages.length) pages=all.filter(p=>p.J>.65&&p.per[0]>.75).slice(0,1); let best=null;

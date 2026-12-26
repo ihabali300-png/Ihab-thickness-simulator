@@ -1472,16 +1472,12 @@ function renderShapes(){
   if (shTab === 'photo'){
     row = `<div class="sh-row sh-photo">
       ${customPreview ? `<img class="sh-prev" src="${customPreview}" alt="">` : ''}
-      <button type="button" class="sh-cta cam" id="smartCam">
-        <span class="ic">📸</span>
-        <span class="tx"><span class="tt">كاميرا ذكية</span><span class="sb">تصوير تلقائي على ورقة القياس</span></span>
+      <label class="sh-cta cam">
+        <span class="ic">📷</span>
+        <span class="tx"><span class="tt">صوّر على التابلت</span><span class="sb">كل أنواع الفريمات — الشكل والمقاس تلقائي</span></span>
         <span class="arw" dir="ltr" aria-hidden="true">‹</span>
-      </button>
-      <button type="button" class="sh-cta tab" id="tabletBtn">
-        <span class="ic">📱</span>
-        <span class="tx"><span class="tt">تصوير على التابلت</span><span class="sb">لكل أنواع الفريمات — الشكل والمقاس تلقائي</span></span>
-        <span class="arw" dir="ltr" aria-hidden="true">‹</span>
-      </button>
+        <input type="file" id="tabShot" accept="image/*" capture="environment">
+      </label>
       <label class="sh-cta gal">
         <span class="ic">🖼️</span>
         <span class="tx"><span class="tt">صورة من الاستديو</span><span class="sb">اختار صورة محفوظة على الموبايل</span></span>
@@ -1489,13 +1485,12 @@ function renderShapes(){
         <input type="file" id="framePhoto" accept="image/*">
       </label>
       ${lastPhoto || customPts ? `<div class="sh-tools">
-        ${lastPhoto ? `<button type="button" class="sh-edit" id="aiTap">👆 لمس</button>` : ''}
         ${lastTrace && customPts ? `<button type="button" class="sh-edit" id="editTrace">✏️ تعديل</button>` : ''}
         ${lastPhoto && customPts ? `<button type="button" class="sh-edit" id="reTrace">🔄 إعادة</button>` : ''}
         ${lastShot ? `<button type="button" class="sh-edit" id="saveShot" title="احفظ آخر صورة في الاستديو">💾</button>` : ''}
         ${customPts ? `<button type="button" class="sh ${state.shape === 'custom' ? 'on' : ''}" data-sh="custom" title="من صورة الفريم">${shapeIcon('custom')}</button>` : ''}
       </div>` : ''}
-      <div class="sh-note" id="shNote">${state.frame === 'rimless' ? 'رملس: حط الفريم على ورقة القياس وصوّر — الذكاء بيحدد العدسات' : 'حط الفريم على ورقة القياس وصوّر — المقاسات بتطلع لوحدها'}</div></div>`;
+      <div class="sh-note" id="shNote">حط الفريم على صفحة التابلت وصوّر من فوق — الشكل والنوع والمقاسات بتطلع لوحدها</div></div>`;
   } else if (shTab){
     row = `<div class="sh-row">${SHAPES[shTab].map(([id, n]) => `<button class="sh ${id === state.shape ? 'on' : ''}" data-sh="${id}" title="${n}">${shapeIcon(id)}</button>`).join('')}</div>`;
   }
@@ -1504,10 +1499,8 @@ function renderShapes(){
   box.querySelectorAll('.sh').forEach(b => b.addEventListener('click', () => { state.shape = b.dataset.sh; renderShapes(); requestRebuild(); armReminders(); }));   // new shape → check B and depth
   const et = $('editTrace'); if (et) et.addEventListener('click', openTraceEditor);
   const rt = $('reTrace'); if (rt) rt.addEventListener('click', reTrace);
-  const at = $('aiTap'); if (at) at.addEventListener('click', aiTapMode);
   const cm = $('cardMeasure'); if (cm) cm.addEventListener('click', cardGuide);
-  const sc = $('smartCam'); if (sc) sc.addEventListener('click', smartCam);
-  const tb = $('tabletBtn'); if (tb) tb.addEventListener('click', openTabletModal);
+  const tb = $('tabShot'); if (tb) tb.addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) runTabletMeasure(f); });
   const ss = $('saveShot'); if (ss) ss.addEventListener('click', () => saveShot());
   const amb = $('aiModelBtn'); if (amb) amb.addEventListener('click', aiModelCycle);
   ['framePhoto'].forEach(id => { const el = $(id); if (el) el.addEventListener('change', e => traceFrame(e.target.files[0])); });
@@ -3248,43 +3241,6 @@ const TAB_FIX_KEY = 'ihab_tab_fix';   // learned from sizes he types: real A ÷ 
 localStorage.removeItem('ihab_tab_cal_mm');
 function tabFix(){ try{ const v = JSON.parse(localStorage.getItem(TAB_FIX_KEY) || '[]').slice().sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 1; }catch(e){ return 1; } }
 function learnTabFix(r){ if (!(r > 0.6 && r < 1.7)) return; try{ const v = JSON.parse(localStorage.getItem(TAB_FIX_KEY) || '[]'); v.push(+r.toFixed(4)); localStorage.setItem(TAB_FIX_KEY, JSON.stringify(v.slice(-5))); }catch(e){} }
-function openTabletModal(){
-  const old = document.querySelector('.tab-ov'); if (old) old.remove();
-  const ov = document.createElement('div'); ov.className = 'tab-ov';
-  ov.innerHTML = `<div class="tab-box">
-    <div class="tab-hd"><h3>📱 تصوير على التابلت</h3><button type="button" class="tab-x" id="tabX">✕</button></div>
-    <p class="tab-tip">حط النظارة وشها لتحت على صفحة التابلت، وصوّر من فوق بحيث الزوايا الأربعة وحواف الشاشة السودا يبانوا. الشكل والمقاسات بيطلعوا لوحدهم.</p>
-    <div class="tab-row">
-      <label for="tabA">مقاس A لو عارفه (اختياري)</label>
-      <div class="tab-step"><input type="number" id="tabA" style="font-family:inherit;font-size:14px;letter-spacing:0" min="40" max="65" step="0.5" inputmode="decimal" placeholder="تلقائي"></div>
-    </div>
-    <div class="tab-btns">
-      <label class="sh-cta cam">
-        <span class="ic">📷</span>
-        <span class="tx"><span class="tt">صوّر على التابلت</span><span class="sb">افتح الكاميرا وصوّر من فوق مباشرة</span></span>
-        <span class="arw" dir="ltr" aria-hidden="true">‹</span>
-        <input type="file" id="tabCamIn" accept="image/*" capture="environment">
-      </label>
-      <label class="sh-cta tab">
-        <span class="ic">🖼️</span>
-        <span class="tx"><span class="tt">اختار صورة تابلت من الاستديو</span><span class="sb">يشتغل على الصفحة البيضا أو المخطّطة</span></span>
-        <span class="arw" dir="ltr" aria-hidden="true">‹</span>
-        <input type="file" id="tabGalIn" accept="image/*">
-      </label>
-    </div>
-  </div>`;
-  document.body.appendChild(ov);
-  const close = () => ov.remove();
-  ov.addEventListener('click', e => { if (e.target === ov) close(); });
-  ov.querySelector('#tabX').onclick = close;
-  const aIn = ov.querySelector('#tabA');
-  const onPick = e => {
-    const file = e.target.files && e.target.files[0]; if (!file) return;
-    const A = parseFloat(aIn.value) || 0; close(); runTabletMeasure(file, { A });
-  };
-  ov.querySelector('#tabCamIn').addEventListener('change', onPick);
-  ov.querySelector('#tabGalIn').addEventListener('change', onPick);
-}
 let framePicked = false;   // he tapped a frame type himself for this pair of glasses
 async function runTabletMeasure(file, opts = {}){
   if (!file) return null;
@@ -3295,7 +3251,7 @@ async function runTabletMeasure(file, opts = {}){
     tabletMod = tabletMod || await import('./ai/tablet-measure.js');
     const imgEl = new Image(), imgUrl = URL.createObjectURL(file);
     try{ await new Promise((ok, er) => { imgEl.onload = ok; imgEl.onerror = () => er(new Error('image')); setTimeout(() => er(new Error('image slow')), 20000); imgEl.src = imgUrl; }); } finally { URL.revokeObjectURL(imgUrl); }
-    const res = await tabletMod.measureTablet(imgEl, { turns:!opts.quiet, mode:framePicked && state.frame !== 'rimless' ? 'rim' : 'auto', onStage:st => st === 'again' ? say('📱 الموبايل وقّف القراءة — بعيدها تاني لوحدي…') : st === 'lines' ? say('📱 الفريم صعب شوية — بجرّب طريقة تانية…') : 0 });
+    const res = await tabletMod.measureTablet(imgEl, { turns:true, mode:framePicked && state.frame !== 'rimless' ? 'rim' : 'auto', onStage:st => st === 'again' ? say('📱 الموبايل وقّف القراءة — بعيدها تاني لوحدي…') : st === 'lines' ? say('📱 الفريم صعب شوية — بجرّب طريقة تانية…') : 0 });
     if (!res.ok){ window.__tabletRes = res; if (!opts.quiet) say('⚠️ ' + res.reason); return res; }
     const typed = opts.A > 35 && opts.A < 70, A_val = typed ? opts.A : res.A * tabFix();
     if (typed) learnTabFix(opts.A / res.A);
@@ -3322,6 +3278,7 @@ async function runTabletMeasure(file, opts = {}){
     if (res.weak) msg = '⚠️ الحافة مش واضحة كفاية — راجع الخط الأخضر على الصورة، ولو مش ماشي على العدسة صوّر تاني من فوق. ' + msg;
     else if (!typed && !res.scaleSeen) msg += ' — حواف الشاشة السودا مش باينة، راجع A من الذراع';
     if (keep && seen === 'rimless') msg += ' — الصورة شكلها رملس، لو كده غيّر نوع الإطار';
+    else if (keep && seen !== type) msg += ` — الصورة شكلها ${{ metal:'ميتل', plastic:'بلاستيك', halfrim:'نص إطار' }[seen]}، لو كده غيّر النوع وصوّرها تاني من «إعادة»`;
     else if (!keep && was === 'rimless' && seen !== 'rimless' && opts.pickedRimless) msg += ' — الصورة فيها إطار، فغيّرت النوع من رملس';
     useTrace({ pts:res.pts, rim:solid ? res.front.rim : null, ep:solid ? res.front.ep : null, line:type === 'plastic' && fr && fr.line ? { pts:fr.line, A:res.A, B:res.A * res.bOverA } : null, rimMM:wire, quality:0.99, aspect:0, corners:res.corners, keepCorners:true, ownPreview:true }, msg);
     renderSwatches(); applyMaterials();
@@ -3343,10 +3300,11 @@ async function traceFrame(file){
   // 💳 a bank card in the photo → it's a measuring photo: go the card way (true shape + mm), whichever button took it
   try{
     note.textContent = '🔎 بشوف الصورة…'; await new Promise(r => setTimeout(r, 30));
+    // the tablet page first: it is the usual photo and needs no big library
+    { const T = await runTabletMeasure(file, { quiet:true }); if (T && (T.ok || T.code === 'frame')){ if (!T.ok) note.textContent = '⚠️ ' + T.reason; return; } }   // 📱 tablet page in the photo → tablet way, whichever button took it
     cardMod = cardMod || await import('./ai/card-measure.js'); const cv = await cardMod.loadCV();
     const raw = await loadImageData(file, 2400), M = cardMod.findMat(cv, raw.cv);
     if (M){ note.textContent = '📄 لقيت ورقة القياس — هقيس بيها'; return cardMeasure(file, { raw, M }); }
-    { const T = await runTabletMeasure(file, { quiet:true }); if (T && (T.ok || T.code === 'frame')){ if (!T.ok) note.textContent = '⚠️ ' + T.reason; return; } }   // 📱 tablet page in the photo → tablet way, whichever button took it
     const C = cardMod.findCard(cv, raw.cv);
     if (C){ note.textContent = '💳 لقيت كارت في الصورة — هقيس بيه'; if (await cardMeasure(file, { raw, C }) !== false) return; }   // 🚫 «مفيش كارت» → normal reading
   }catch(e){ console.warn('card check skipped', e); note.textContent = '⚠️ أداة قياس الكارت متحمّلتش (محتاجة نت أول مرة) — بقرا الصورة عادي…'; await new Promise(r => setTimeout(r, 1200)); }
@@ -4393,7 +4351,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 125;
+const APP_V = 126;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
