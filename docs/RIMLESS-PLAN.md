@@ -513,4 +513,4 @@ Ihab's crystal frame on v121: the outer line cut across the upper nose side. A c
 
 ## 20) v123 — learned reader instead of per-frame rules (26 Dec 2026)
 Ihab: every new frame felt like starting from zero. True: the line tracer was tuned frame by frame. Now `ai/frame-net.js` + `models/frame-net-1.onnx` read the shape; the old tracer (`measure`) is only the safety net. The 3D plastic front is the photographed outline itself (`customLine`), metal/half bridges are the photographed wires. See `tools/frame-net/README.md`.
-Exams (never trained on): opening within 1 mm 98/105, type 117/117, front outline within 0.8 mm 51/52 (v122: 46/52), rimless real photos 12/12.
+Exams (never trained on): opening within 1 mm 98/105, type 118/118, front outline within 0.8 mm 51/52 (v122: 46/52), rimless real photos 12/12.
