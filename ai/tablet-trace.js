@@ -101,7 +101,7 @@ export function findPages(g,W,H,loose=1){
 export function rectify(g,W,H,Hm,x0=0,y0=0,w=RW,h=RH,ppm=PPM){ const o=new Float32Array(w*h); for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const p=ap(Hm,(x+x0)/ppm,(y+y0)/ppm); const v=bil(g,W,H,clamp(p[0],0,W-1.01),clamp(p[1],0,H-1.01)); o[y*w+x]=v; } return o; }
 
 /* ---- 3) line evidence in 16 directions (a lens edge = a long thin line, dark or bright) ---- */
-export const OPT={bm:11,tc:5,tn:.4,sj:12,tm:5,ek:2,eo:.35,em:4,dip:-.003,dipT:-.018,fmv:2.2,fl:18,fo:45,fs:.15,fr:1.5,fi:18,ln:.014,eb:6.4,t0:.045,t1:.14,eg:3,mc:6000,mr:3,md:6,pv:1.3,br:18,rs:2.5,rh:6,brim:0,gap:9,lm:.72,inn:1,i0:5,i1:44,ic:.93,im:.85,is:14,bl:44,bk:.012,bx:.2};
+export const OPT={nl:6,bm:11,tc:5,tn:.4,sj:12,tm:5,ek:2,eo:.35,em:4,dip:-.003,dipT:-.018,fmv:2.2,fl:18,fo:45,fs:.15,fr:1.5,fi:18,ln:.014,eb:6.4,t0:.045,t1:.14,eg:3,mc:6000,mr:3,md:6,pv:1.3,br:18,rs:2.5,rh:6,brim:0,gap:9,lm:.72,inn:1,i0:5,i1:44,ic:.93,im:.85,is:14,bl:44,bk:.012,bx:.2};
 const ND=16, E0=.33;   // evidence is 0..1; a path must average more than E0 to be worth drawing
 // direction index 0..ND-1 plus sign: signed maps (full-rim frames) know which side is the lens
 const dsg=z=>{ const k=((Math.round(z/(Math.PI/ND))%(2*ND))+2*ND)%(2*ND); return k>=ND?[k-ND,-1]:[k,1]; };
@@ -426,10 +426,12 @@ export function measure(rgba, W, H, { turns = true, mode = 'auto' } = {}){
   if(!o.ok&&o.reason==='page'&&turns){ // photo saved sideways
     let b=null; for(const t of [1,3]){ const q=new Float32Array(W*H); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const X=t===1?H-1-y:y, Y=t===1?x:W-1-x; q[Y*H+X]=g[y*W+x]; } const r=trace(q,H,W,true,mode); if(r.ok){ const up=hingeUp(r); if(!b||up>b.up) b={r,t,q,up}; } }
     if(b){ o=b.r; g=b.q; turn=b.t; const c=new Uint8ClampedArray(rgba.length); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const X=turn===1?H-1-y:y, Y=turn===1?x:W-1-x, i=(y*W+x)*4,j=(Y*H+X)*4; c[j]=rgba[i];c[j+1]=rgba[i+1];c[j+2]=rgba[i+2];c[j+3]=255; } rgba=c; [W,H]=[H,W]; } }
-  if(!o.ok) return o;
-  const sw=screenWidth(g,W,H,o.page.H), Ws=sw?sw.w:W_DEF, k=1/(Ws*K_A*PPM), fr=front(o,rgba,W,H); o.kind=kindOf(o.kind,fr,k);
+  if(!o.ok) return o; return dress(o,rgba,g,W,H,turn); }
+/* outline + front -> everything the app shows */
+function dress(o,rgba,g,W,H,turn){
+  const sw=screenWidth(g,W,H,o.page.H), Ws=sw?sw.w:W_DEF, k=1/(Ws*K_A*PPM), fr=o.net?netFront(o,1/k):front(o,rgba,W,H); if(!o.net) o.kind=kindOf(o.kind,fr,k);
   // the lines a designer would have drawn: opening and outer edge, both faired
-  const Pf=fair(o.P,1/k), Po=flipNasal(Pf,1/k)||Pf, Oo=o.kind==='rimless'?null:fair(fr.s.P.map((p,i)=>[p[0]+fr.s.nrm[i][0]*fr.s.wd[i],p[1]+fr.s.nrm[i][1]*fr.s.wd[i]]),1/k,{lam:OPT.fo});
+  const Pf=o.net?fr.Pf:fair(o.P,1/k), Po=o.net?Pf:flipNasal(Pf,1/k)||Pf, Oo=o.kind==='rimless'?null:fair(fr.s.P.map((p,i)=>[p[0]+fr.s.nrm[i][0]*fr.s.wd[i],p[1]+fr.s.nrm[i][1]*fr.s.wd[i]]),1/k,{lam:OPT.fo});
   const T=o.F.map(f=>Po.map(([x,y])=>place(f,x,y))), cen=T.map(centroid);
   let e=[cen[0][0]-cen[1][0],cen[0][1]-cen[1][1]]; const el=Math.hypot(...e); e=[e[0]/el,e[1]/el]; const f=[-e[1],e[0]]; // e: left -> right lens
   // both lenses in frame axes, left one mirrored, then averaged point by point (same parameter on both)
@@ -441,6 +443,31 @@ export function measure(rgba, W, H, { turns = true, mode = 'auto' } = {}){
   // colour crop of the straightened page for the preview
   const all=T.flat(), bb=box(all), px=(bb[1]-bb[0])*.06, py=(bb[3]-bb[2])*.16, x0=Math.max(0,Math.round(bb[0]-px)), y0=Math.max(0,Math.round(bb[2]-py)), cw=Math.min(RW,Math.round(bb[1]+px))-x0, ch=Math.min(RH,Math.round(bb[3]+py))-y0, img=new Uint8ClampedArray(cw*ch*4);
   for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){ const p=ap(o.page.H,(x+x0)/PPM,(y+y0)/PPM), i=(clamp(Math.round(p[1]),0,H-1)*W+clamp(Math.round(p[0]),0,W-1))*4, j=(y*cw+x)*4; img[j]=rgba[i];img[j+1]=rgba[i+1];img[j+2]=rgba[i+2];img[j+3]=255; }
-  const conf=o.r.mean; return { ok:true, pts, corners, A, bOverA:Bm/A, dblOverA:(gap*k-bev+DBL_ADD)/A, kind:o.kind, front:o.kind==='rimless'?null:{ rim:rimOf(resample(Po,180),Oo).map(v=>v*k/A), w:fr.w*k, wTop:fr.wTop*k, bridge:fr.bridge&&{prof:fr.bridge.prof,mm:fr.bridge.px*k}, ep:fr.ep, rgb:fr.rgb, lum:fr.lum }, rimMM:o.wd.all*k, scaleSeen:!!sw, rot:Math.atan2(e[1],e[0]), conf, cov:o.r.cov, weak:conf<.55||o.r.cov<.8,
-    outlines:T.map(P=>P.map(p=>[p[0]-x0,p[1]-y0])), outer:o.kind==='rimless'?[]:o.F.map(f=>Oo.map(p=>{ const z=place(f,p[0],p[1]); return [z[0]-x0,z[1]-y0]; })), crop:{ w:cw, h:ch, data:img }, page:o.page.q, turn }; }
+  const conf=o.r.mean; return { ok:true, pts, corners, A, bOverA:Bm/A, dblOverA:(gap*k-bev+DBL_ADD)/A, kind:o.kind, front:o.kind==='rimless'?null:{ rim:rimOf(resample(Po,180),Oo).map(v=>v*k/A), w:fr.w*k, wTop:fr.wTop*k, bridge:fr.bridge&&{prof:fr.bridge.prof,mm:fr.bridge.px*k}, ep:fr.ep, rgb:fr.rgb, lum:fr.lum, wire:fr.wire||null, line:fr.line?fr.line.line.map(([x,y])=>[(x-fr.bx)*k,-(y-fr.by)*k*K_B]):null }, rimMM:(o.net?(o.kind==='half'?fr.wTop:fr.w):o.wd.all)*k, by:o.net?'net':'lines', scaleSeen:!!sw, rot:Math.atan2(e[1],e[0]), conf, cov:o.r.cov, weak:conf<.55||o.r.cov<.8,
+    outlines:T.map(P=>P.map(p=>[p[0]-x0,p[1]-y0])), outer:o.kind==='rimless'?[]:fr.line&&o.kind==='plastic'?[[0,1].flatMap(q=>{ const L=fr.line.line.map(p=>place(o.F[q],p[0],p[1])); return q?L.reverse():L; }).map(z=>[z[0]-x0,z[1]-y0])]:o.F.map(f=>Oo.map(p=>{ const z=place(f,p[0],p[1]); return [z[0]-x0,z[1]-y0]; })), crop:{ w:cw, h:ch, data:img }, page:o.page.q, turn }; }
 function hingeUp(o){ let s=0; for(const f of o.F){ let xm=-1e9,y0=1e9,y1=-1e9; for(const [x,y] of o.P){ if(x>xm)xm=x; if(y<y0)y0=y; if(y>y1)y1=y; } let n=0,v=0; for(let y=y0;y<=y1;y+=2) for(let x=xm-16;x<=xm+16;x+=2){ const q=place(f,x,y),i=Math.round(q[1])*RW+Math.round(q[0]); if(o.L.mask[i]){n++;v+=y;} } if(n) s+=(y0+y1)/2-v/n; } return s; }
+
+/* ---- 10) the learned reader (frame-net.js) in front of everything above: page found here, shape read by the network, the line tracer only steps in when the network finds no pair of lenses ---- */
+import { netInput, openings, frontLine, rimWidths, wires, NET } from './frame-net.js';
+function netFront(o,u){ // u: page px per real mm
+  const Pf=fair(o.P,u,{lam:OPT.nl}), xs=Pf.map(p=>p[0]), ys=Pf.map(p=>p[1]), bx=(Math.min(...xs)+Math.max(...xs))/2, by=(Math.min(...ys)+Math.max(...ys))/2, hw=(Math.max(...xs)-Math.min(...xs))/2, hh=(Math.max(...ys)-Math.min(...ys))/2;
+  const rw=rimWidths(o.B,o.F,Pf), line=o.kind==='rimless'?null:frontLine(o.B,o.F,Pf,u,o.kind==='plastic'?.9:.4,rw.wd), med=v=>{ v=v.slice().sort((a,b)=>a-b); return v.length?v[v.length>>1]:0; }, pick=f=>med(rw.wd.filter((_,i)=>!rw.skip[i]&&f(rw.nrm[i])));
+  let bridge=null; if(line){ const L=line.line, um=line.um, half=bx-um, nas=pick(n=>n[0]<-.6)||rw.med, lim=Math.max(6,half-hw-nas*.8), mid=L.reduce((b,p,i)=>p[0]>L[b][0]?i:b,0), top=L.slice(0,mid), bot=L.slice(mid).reverse(), yat=(Q,x)=>{ for(let i=1;i<Q.length;i++) if(Q[i][0]>=x){ const t=(x-Q[i-1][0])/(Q[i][0]-Q[i-1][0]||1); return Q[i-1][1]+(Q[i][1]-Q[i-1][1])*Math.max(0,Math.min(1,t)); } return Q[Q.length-1][1]; };
+    const prof=[]; for(let k=0;k<=8;k++){ const x=um+lim*k/8; prof.push([lim*k/8/Math.max(1,half-hw),-(yat(top,x)-by)/hh,-(yat(bot,x)-by)/hh]); } bridge={prof,px:L[L.length-1][1]-L[0][1]}; }
+  const wire=o.kind==='metal'||o.kind==='half'?wires(o.B,o.F,Pf,u).map(w=>w.map(([t,y,r])=>[t,-(y-by)/hh,r/u])):null;
+  // colour of the front as a share of the lit page
+  const n=NET.W*NET.H, wh=[[],[],[]], c=[[],[],[]], lum=[]; for(let i=0;i<n;i+=1){ const out=o.B[i]<-4&&o.A[i]<-4, inn=o.B[i]>1.5&&o.A[i]<-1.5; if(!out&&!inn||(out&&i%7)) continue; const y=(i/NET.W|0), x=i%NET.W; if(y<8||y>NET.H-9||x<18||x>NET.W-19) continue; const v=[0,1,2].map(q=>o.X[i+q*n]*70+140); (out?wh:c).forEach((l,q)=>l.push(v[q])); }
+  const w3=wh.map(med), rgb=c.map((l,q)=>med(l)/(w3[q]||200)); for(let i=0;i<c[0].length;i++) lum.push(.3*c[0][i]/(w3[0]||200)+.59*c[1][i]/(w3[1]||200)+.11*c[2][i]/(w3[2]||200)); lum.sort((a,b)=>a-b);
+  return { Pf, bx, by, line, wire, bridge, ep:null, rgb, lum:lum.length?[.2,.5,.8].map(t=>lum[lum.length*t|0]):[0,0,0], w:rw.med, wTop:pick(n=>n[1]<-.6)||rw.med, wBot:pick(n=>n[1]>.6), s:{ P:Pf, nrm:rw.nrm, wd:rw.wd } }; }
+export async function measureNet(rgba,W,H,o,run){
+  const mode=o&&o.mode||'auto', KIND=['plastic','metal','half','rimless'];
+  const look=async(px,g,W,H,tilt)=>{ const all=findPages(g,W,H).pages; let pages=all.filter(okPage); if(!pages.length&&tilt) pages=findTilted(g,W,H); if(!pages.length) pages=all.filter(p=>p.J>.65&&p.per[0]>.75).slice(0,1); let best=null;
+    for(const p of pages.slice(0,3)){ const X=netInput(px,W,H,p.H), {A,B,K}=await run(X), q=openings(A); if(!q) continue; let s=0; for(let i=0;i<A.length;i+=5) if(A[i]>0) s+=Math.min(4,A[i]); const sc=s/(1+q.dis/6); if(!best||sc>best.sc) best={ok:true,net:true,page:p,X,A,B,K,...q,sc}; }
+    return best||(pages.length?{ok:false,reason:'frame'}:{ok:false,reason:'page'}); };
+  let g=toGray(rgba,W,H), turn=0, r=await look(rgba,g,W,H,true);
+  if(!r.ok&&r.reason==='page'&&(!o||o.turns!==false)){ let b=null; for(const t of [1,3]){ const c=new Uint8ClampedArray(rgba.length); for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const X=t===1?H-1-y:y, Y=t===1?x:W-1-x, i=(y*W+x)*4,j=(Y*H+X)*4; c[j]=rgba[i];c[j+1]=rgba[i+1];c[j+2]=rgba[i+2];c[j+3]=255; } const q=toGray(c,H,W), z=await look(c,q,H,W,false); if(z.ok){ // the bridge sits in the upper half of the lenses
+        const f=z.F, m=[(f[0].ox+f[1].ox)/2,(f[0].oy+f[1].oy)/2]; let up=0; for(let v=-150;v<=150;v+=3){ const X=Math.round((m[0]+f[0].ey[0]*v-1-NET.X0)/3), Y=Math.round((m[1]+f[0].ey[1]*v-1)/3); if(X>=0&&Y>=0&&X<NET.W&&Y<NET.H&&z.B[Y*NET.W+X]>0) up-=v; } if(!b||up>b.up) b={z,t,c,q,up}; } }
+    if(b){ r=b.z; rgba=b.c; g=b.q; turn=b.t; [W,H]=[H,W]; } }
+  if(!r.ok) return r;
+  let bi=0,bv=-1e9; KIND.forEach((n,i)=>{ if(mode==='rim'&&n==='rimless'||mode==='rimless'&&n!=='rimless') return; if(r.K[i]>bv){ bv=r.K[i]; bi=i; } }); r.kind=KIND[bi];
+  r.r={mean:Math.max(.3,1-r.dis/12),cov:1}; return dress(r,rgba,g,W,H,turn); }

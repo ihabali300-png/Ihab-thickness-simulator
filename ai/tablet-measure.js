@@ -13,9 +13,9 @@ function run(buf, W, H, o){
       worker.onerror = () => { worker = false; for (const c of wait.values()) c.rej(new Error('worker')); wait.clear(); };
     }
     return new Promise((res, rej) => { const id = ++wid; wait.set(id, { res, rej }); worker.postMessage({ id, buf:buf.slice(0), W, H, o }); })
-      .catch(async () => (await import('./tablet-trace.js')).measure(new Uint8ClampedArray(buf), W, H, o));
+      .catch(async () => (await import('./tablet-read.js')).readTablet(buf, W, H, o));
   }catch(e){ worker = false; }
-  return import('./tablet-trace.js').then(m => m.measure(new Uint8ClampedArray(buf), W, H, o));
+  return import('./tablet-read.js').then(m => m.readTablet(buf, W, H, o));
 }
 export async function measureTablet(img, opts = {}){
   const t0 = performance.now(), iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.min(1, 2400 / Math.max(iw, ih));

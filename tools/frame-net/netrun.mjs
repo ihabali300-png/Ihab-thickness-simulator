@@ -1,0 +1,2 @@
+import fs from 'fs'; const ort=await import('/tmp/src/ai/ort/ort.wasm.min.mjs'); ort.env.wasm.wasmPaths='/tmp/src/ai/ort/'; ort.env.wasm.numThreads=1;
+export async function load(f){ const s=await ort.InferenceSession.create(new Uint8Array(fs.readFileSync(f)),{executionProviders:['wasm'],graphOptimizationLevel:'all'}); return async X=>{ const r=await s.run({x:new ort.Tensor('float32',X,[1,3,240,384])}), n=240*384; return {A:r.m.data.slice(0,n),B:r.m.data.slice(n,2*n),K:Array.from(r.k.data)}; }; }
