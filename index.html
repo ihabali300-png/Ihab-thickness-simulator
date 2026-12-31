@@ -499,7 +499,7 @@ const FRAME_COLORS = { plastic:'#1d1d1f', metal:'#c8a24a', halfrim:'#3a3f47', ri
 const DEFAULTS = {
   R:{ sph:0, cyl:0, axis:0 }, L:{ sph:0, cyl:0, axis:0 },
   index:1.50, frame:'plastic', swatch:'pl_black_g', shape:'rectangle',
-  A:54, B:40, DBL:18, depth:3.5, design:'spheric',
+  A:54, B:40, DBL:18, bridgeDH:0, bridgeDY:0, depth:3.5, design:'spheric',
   pd:60.0, pdR:30.0, pdL:30.0,
   wrap:0, panto:0, ar:'green', showFrame:true, showOC:true, showGC:true, ocMode:'center', ocManual:0
 };
@@ -1179,7 +1179,8 @@ function plasticTemple(root, p, s, H){
 }
 const lineMM = () => customLine.pts.map(([x, y]) => [x * state.A / customLine.A, y * state.B / customLine.B]);
 // the photographed outline, its bridge part stretched to the DBL that is set now
-function photoFrontOutline(um, groove){ const L = lineMM(), a = state.A / 2, u0 = L[0][0]; let Q = L.map(([x, y], i) => [i === 0 || i === L.length - 1 ? um : x < -a ? -a + (x + a) * (um + a) / (u0 + a) : x, y]);
+function photoFrontOutline(um, groove, dh = 0, dy = 0, fade = null){ const L = lineMM(), a = state.A / 2, u0 = L[0][0]; let Q = L.map(([x, y], i) => [i === 0 || i === L.length - 1 ? um : x < -a ? -a + (x + a) * (um + a) / (u0 + a) : x, y]);
+  if ((dh || dy) && fade){ const far = Q.reduce((b, p, i) => p[0] > Q[b][0] ? i : b, 0), lim = Math.max(-(Q[0][1] - Q[Q.length - 1][1]) / 2 + 0.75, dh); Q = Q.map(([x, y], i) => { const d = dy + (i < far ? lim : -lim); return [x, y + fade(x, i < far && d > 0) * d]; }); }   // thicker / thinner / higher, melting into the rims
   for (let it = 0; it < 4; it++) Q = Q.map(([x, y], i) => { const d = sdPoly(groove, x, y); if (d > 0.8 || i === 0 || i === Q.length - 1) return [x, y]; const gx = sdPoly(groove, x + 0.1, y) - sdPoly(groove, x - 0.1, y), gy = sdPoly(groove, x, y + 0.1) - sdPoly(groove, x, y - 0.1), l = Math.hypot(gx, gy) || 1; return [Math.max(um + 0.05, x + gx / l * (0.85 - d)), y + gy / l * (0.85 - d)]; });   // material all round the lens, always
   const O = [Q[0]]; for (let i = 1; i < Q.length; i++) if (i === Q.length - 1 || Math.hypot(Q[i][0] - O[O.length - 1][0], Q[i][1] - O[O.length - 1][1]) > 0.18) O.push(Q[i]); return O; }
 function buildPlasticFront(root, eyes, photo){
@@ -1193,7 +1194,9 @@ function buildPlasticFront(root, eyes, photo){
       : pb ? [[um, pb.top * f.b, pb.bot * f.b], [um + H * 0.5, pb.top * f.b, pb.bot * f.b]] : [[0, 0], [0.13, 0.04], [0.26, 0.16], [0.38, 0.35], [0.5, 0.6]].map(([t, d]) => [um + H * t, f.C[f.iBridge].y + 2.6 - d, f.C[f.iBridge].y - 1.4 - d]);
     prof = prof.map(([u, t, bt]) => { const m = (t + bt) / 2, h = Math.max(0.9, (t - bt) / 2); return [u, m + h, m - h]; });
     { const last = prof[prof.length - 1], need = um + Math.max(1, reach) + 0.6; if (last[0] < need) prof.push([need, last[1], last[2]]); }
-    const O = photo ? photoFrontOutline(um, f.C.map((c, i) => { const [x, y] = nl(i); return [(c.x + x * f.nIn) * s, c.y + y * f.nIn]; })) : halfFrontOutline(rim, um, prof, f.ep); if (!O){ window.__frontWhy = "outline"; return false; } info[k] = { e, f, s, N, um, O, nl, reach, zN };
+    const dh = (state.bridgeDH || 0) / 2, dy = state.bridgeDY || 0, fade = (u, up) => { const a = -state.A / 2, e = up ? a + state.A * .2 : a, t = Math.max(0, Math.min(1, (e - u) / (e - um) * (up ? 1.6 : 1.15))); return t * t * (3 - 2 * t); };   // a raised top edge runs on over the rim, so it never stands up as a hump
+    if (dh || dy) { const c = prof[prof.length - 1], lim = Math.max(-(c[1] - c[2]) / 2 + 0.75, dh); prof = prof.map(([u, t, bt]) => { const T = t + (dy + lim) * fade(u, dy + lim > 0), B = bt + (dy - lim) * fade(u); return T - B < 1.2 ? [u, (T + B) / 2 + .6, (T + B) / 2 - .6] : [u, T, B]; }); }
+    const O = photo ? photoFrontOutline(um, f.C.map((c, i) => { const [x, y] = nl(i); return [(c.x + x * f.nIn) * s, c.y + y * f.nIn]; }), dh, dy, fade) : halfFrontOutline(rim, um, prof, f.ep); if (!O){ window.__frontWhy = "outline"; return false; } info[k] = { e, f, s, N, um, O, nl, reach, zN };
   }
   for (const k of ['R', 'L']){
     const { e, f, s, N, um, O, nl, reach } = info[k], M = O.length, r = Math.min(1.1, f.D0 * 0.3, (O[0][1] - O[O.length - 1][1]) * 0.35);
@@ -1221,14 +1224,20 @@ function buildPlasticFront(root, eyes, photo){
     const pos = [], nor = [], front = [], rest = [], put = (v, n) => { pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); return pos.length / 3 - 1; };
     const org = toW(e, new THREE.Vector3(0, 0, 0)), nv = (u, y, w) => { const v = toW(e, new THREE.Vector3(u * s / f.R1, y / f.R1, 1)).sub(org).normalize(); v.x *= 1 - w; return v.normalize(); };   // the face is lit by the lens curve it follows: no streaks, no folds
     const nOut = out.map(q => q.w > 0.5 ? nv(q.a[0], q.a[1], q.w) : nv(...inRing[q.i].map((v, t) => v * (1 - q.w * 2) + q.a[t] * q.w * 2), q.w)), nInn = inRing.map(g => nv(g[0], g[1], 0));
+    // a narrow band next to the lens keeps the lens curve; without it a long flat facet dips behind the groove edge and leaves a dark line
+    let bw = inRing.map(g => { let d = Infinity; for (let q = 0; q < R; q++){ const a = out[q].a, b = out[(q + 1) % R].a, x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((g[0] - a[0]) * x + (g[1] - a[1]) * y) / (x * x + y * y || 1))); d = Math.min(d, Math.hypot(g[0] - a[0] - x * t, g[1] - a[1] - y * t)); } return Math.min(0.9, d * 0.4); }); for (let z = 0; z < 4; z++) bw = bw.map((v, i) => Math.min(v, (bw[(i + N - 1) % N] + v + bw[(i + 1) % N]) / 3));
+    const band = G.map((g, i) => g(f.nIn + bw[i]));
     // faces: outline with one hole; checked, because a failed triangulation must never lose the frame
-    const v2 = p => new THREE.Vector2(p[0], p[1]), oc = out.map(q => v2(q.a)), hc = inRing.map(v2), oOut = THREE.ShapeUtils.isClockWise(oc) ? out.map((_, q) => R - 1 - q) : out.map((_, q) => q), oIn = THREE.ShapeUtils.isClockWise(hc) ? hc.map((_, q) => q) : hc.map((_, q) => N - 1 - q);
-    const all = [...oOut.map(q => [out[q].a, 0, q]), ...oIn.map(q => [inRing[q], 1, q])], want = Math.abs(THREE.ShapeUtils.area(oc)) - Math.abs(THREE.ShapeUtils.area(hc)); let tri = null;
+    const v2 = p => new THREE.Vector2(p[0], p[1]), oc = out.map(q => v2(q.a)), hc = band.map(v2), oOut = THREE.ShapeUtils.isClockWise(oc) ? out.map((_, q) => R - 1 - q) : out.map((_, q) => q), oIn = THREE.ShapeUtils.isClockWise(hc) ? hc.map((_, q) => q) : hc.map((_, q) => N - 1 - q);
+    const all = [...oOut.map(q => [out[q].a, 0, q]), ...oIn.map(q => [band[q], 1, q])], want = Math.abs(THREE.ShapeUtils.area(oc)) - Math.abs(THREE.ShapeUtils.area(hc)); let tri = null;
     for (let go = 0; go < 6 && !tri; go++){ const jit = (p, q) => go ? new THREE.Vector2(p.x + 0.004 * go * Math.sin(q * 12.9 + go), p.y + 0.004 * go * Math.cos(q * 7.7 + go)) : p.clone(), T3 = THREE.ShapeUtils.triangulateShape(oOut.map(q => jit(oc[q], q)), [oIn.map(q => jit(hc[q], q + 999))]);
       let ar = 0; for (const t of T3){ const [p, q, z] = t.map(k2 => all[k2][0]); ar += Math.abs((q[0] - p[0]) * (z[1] - p[1]) - (z[0] - p[0]) * (q[1] - p[1])) / 2; } if (Math.abs(ar - want) < 0.02 * want) tri = T3; else window.__frontWhy = [go, ar, want, T3.length].join(' '); }
     if (!tri) return false;
     const fi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q]), nInn[q]) : put(out[q].side[0], nOut[q])), bi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q] - f.D[q]), nInn[q].clone().negate()) : put(out[q].side[5], nOut[q].clone().negate()));
     const cw = s < 0; for (const [p, q, z] of tri){ if (cw){ front.push(fi[p], fi[z], fi[q]); rest.push(bi[p], bi[q], bi[z]); } else { front.push(fi[p], fi[q], fi[z]); rest.push(bi[p], bi[z], bi[q]); } }
+    { const F = [inRing, band].map(L => L.map((p, i) => put(V(p[0], p[1], f.zf[i]), nInn[i]))), Bk = [inRing, band].map(L => L.map((p, i) => put(V(p[0], p[1], f.zf[i] - f.D[i]), nInn[i].clone().negate())));
+      const face = (...t) => { const [a, b, c] = t.map(([h, i]) => (h ? band : inRing)[i]), ccw = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) > 0, [x, y, z] = ccw !== cw ? t : [t[0], t[2], t[1]]; front.push(...[x, y, z].map(([h, i]) => F[h][i])); rest.push(...[x, z, y].map(([h, i]) => Bk[h][i])); };
+      for (let i = 0; i < N; i++){ const i2 = (i + 1) % N; face([0, i], [1, i], [0, i2]); face([1, i], [1, i2], [0, i2]); } }
     // rounded outer edge
     { const O3 = q => { const n = ring[q].n, v = toW(e, new THREE.Vector3(n[0] * s, n[1], 0)).sub(org); if (ring[q].m) v.x = 0; return v.normalize(); }, b = out.map((q, z) => { if (q.m && !ring[z].n[1]) return null; const nn = O3(z), F0 = nOut[z], m = F0.clone().add(nn).normalize(), mb = nn.clone().sub(F0).normalize(); return [F0, m, nn, nn, mb, F0.clone().negate()].map((n, t) => put(q.side[t], n)); });
       for (let q = 0; q < R; q++){ const q2 = (q + 1) % R, A = b[q], Bq = b[q2]; if (!A || !Bq || (out[q].m && out[q2].m)) continue; for (let t = 0; t < 5; t++){ const x1 = A[t], x2 = A[t + 1], y1 = Bq[t], y2 = Bq[t + 1]; if (cw) front.push(x1, x2, y1, x2, y2, y1); else front.push(x1, y1, x2, x2, y1, y2); } } }
@@ -2096,7 +2105,7 @@ const REREAD_FILTERS = ['none', 'saturate(3) contrast(1.8) brightness(0.75)', 'b
   'contrast(2.4)', 'brightness(0.35) contrast(4)', 'grayscale(1) brightness(0.5) contrast(4.5)', 'saturate(4) brightness(0.6) contrast(2.6)', 'invert(1) grayscale(1) contrast(2.5)'];
 async function reTrace(opts = {}){
   if (!lastPhoto) return;
-  if (lastPhoto.tablet) return runTabletMeasure(lastPhoto.tablet, { A:lastPhoto.A });
+  if (lastPhoto.tablet) return runTabletMeasure(lastPhoto.tablet, { A:lastPhoto.A, force:lastForce });
   const btn = $('reTrace'), note = $('shNote'), P = lastPhoto, img = P.img, n = REREAD_FILTERS.length;
   if (btn){ btn.disabled = true; btn.style.opacity = .75; }
   const prog = i => { const t = `🔄 بعيد القراءة… ${Math.round(i / n * 100)}%`; if (btn) btn.textContent = t; if (note) note.textContent = t; };
@@ -3260,6 +3269,7 @@ const TAB_FIX_KEY = 'ihab_tab_fix';   // learned from sizes he types: real A ÷ 
 localStorage.removeItem('ihab_tab_cal_mm');
 function tabFix(){ try{ const v = JSON.parse(localStorage.getItem(TAB_FIX_KEY) || '[]').slice().sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 1; }catch(e){ return 1; } }
 function learnTabFix(r){ if (!(r > 0.6 && r < 1.7)) return; try{ const v = JSON.parse(localStorage.getItem(TAB_FIX_KEY) || '[]'); v.push(+r.toFixed(4)); localStorage.setItem(TAB_FIX_KEY, JSON.stringify(v.slice(-5))); }catch(e){} }
+let lastForce = null;   // type he chose after the photo
 let framePicked = false;   // he tapped a frame type himself for this pair of glasses
 async function runTabletMeasure(file, opts = {}){
   if (!file) return null;
@@ -3270,16 +3280,16 @@ async function runTabletMeasure(file, opts = {}){
     tabletMod = tabletMod || await import('./ai/tablet-measure.js');
     const imgEl = new Image(), imgUrl = URL.createObjectURL(file);
     try{ await new Promise((ok, er) => { imgEl.onload = ok; imgEl.onerror = () => er(new Error('image')); setTimeout(() => er(new Error('image slow')), 20000); imgEl.src = imgUrl; }); } finally { URL.revokeObjectURL(imgUrl); }
-    const res = await tabletMod.measureTablet(imgEl, { turns:true, mode:framePicked && state.frame !== 'rimless' ? 'rim' : 'auto', onStage:st => st === 'again' ? say('📱 الموبايل وقّف القراءة — بعيدها تاني لوحدي…') : st === 'lines' ? say('📱 الفريم صعب شوية — بجرّب طريقة تانية…') : 0 });
+    const res = await tabletMod.measureTablet(imgEl, { turns:true, mode:opts.force ? (opts.force === 'rimless' ? 'rimless' : 'rim') : 'auto', onStage:st => st === 'again' ? say('📱 الموبايل وقّف القراءة — بعيدها تاني لوحدي…') : st === 'lines' ? say('📱 الفريم صعب شوية — بجرّب طريقة تانية…') : 0 });
     if (!res.ok){ window.__tabletRes = res; if (!opts.quiet) say('⚠️ ' + res.reason); return res; }
     const typed = opts.A > 35 && opts.A < 70, A_val = typed ? opts.A : res.A * tabFix();
     if (typed) learnTabFix(opts.A / res.A);
     const B_val = A_val * res.bOverA, DBL_val = A_val * res.dblOverA;
-    // the type he picked himself always wins; otherwise it comes from the photo (thickness of the dark rim)
-    const seen = { rimless:'rimless', metal:'metal', plastic:'plastic', half:'halfrim' }[res.kind] || 'rimless', keep = framePicked && state.frame !== 'rimless';
-    const type = keep ? state.frame : seen, was = state.frame; opts.pickedRimless = framePicked;
+    // the photo decides the type (a type left over from the last frame must not); a type tapped after the photo wins
+    const seen = { rimless:'rimless', metal:'metal', plastic:'plastic', half:'halfrim' }[res.kind] || 'rimless', keep = !!opts.force;
+    const type = keep ? opts.force : seen, was = state.frame, picked = framePicked; lastForce = opts.force || null;
     if (type !== was){ state.frame = type; state.depth = FRAME_DEPTHS[type]; if (familyOf(type) !== familyOf(was)) state.swatch = DEFAULT_SWATCH[type]; }
-    if (!keep) framePicked = false;
+    framePicked = false; state.bridgeDH = 0; state.bridgeDY = 0;
     customBridge = null; photoSw = null; let wire = 0;
     const fr = type === 'rimless' ? null : res.front, solid = type === 'plastic' && fr && fr.w > 1.2;
     if (fr){
@@ -3299,9 +3309,7 @@ async function runTabletMeasure(file, opts = {}){
     let msg = `📱 تم ✓ ${{ rimless:'رملس', metal:'ميتل', plastic:'بلاستيك', halfrim:'نص إطار' }[type]} • A ${state.A} • B ${state.B} • DBL ${state.DBL} مم${typed ? '' : ' (قياس تلقائي)'} — ${(res.ms / 1000).toFixed(1)} ث`;
     if (res.weak) msg = '⚠️ الحافة مش واضحة كفاية — راجع الخط الأخضر على الصورة، ولو مش ماشي على العدسة صوّر تاني من فوق. ' + msg;
     else if (!typed && !res.scaleSeen) msg += ' — حواف الشاشة السودا مش باينة، راجع A من الذراع';
-    if (keep && seen === 'rimless') msg += ' — الصورة شكلها رملس، لو كده غيّر نوع الإطار';
-    else if (keep && seen !== type) msg += ` — الصورة شكلها ${{ metal:'ميتل', plastic:'بلاستيك', halfrim:'نص إطار' }[seen]}، لو كده غيّر النوع وصوّرها تاني من «إعادة»`;
-    else if (!keep && was === 'rimless' && seen !== 'rimless' && opts.pickedRimless) msg += ' — الصورة فيها إطار، فغيّرت النوع من رملس';
+    if (!keep && picked && was !== type) msg += ' — غيّرت نوع الإطار حسب الصورة، ولو عاوز نوع تاني اختاره وهعيد الرسم لوحدي';
     useTrace({ pts:res.pts, rim:solid ? res.front.rim : null, ep:solid ? res.front.ep : null, tint:res.tint, line:type === 'plastic' && fr && fr.line ? { pts:fr.line, A:res.A, B:res.A * res.bOverA } : null, rimMM:wire, quality:0.99, aspect:0, corners:res.corners, keepCorners:true, ownPreview:true }, msg);
     renderSwatches(); applyMaterials();
     window.__tabletRes = { ok:true, A_est:+A_val.toFixed(2), B_est:+B_val.toFixed(2), DBL_est:+DBL_val.toFixed(2), A:state.A, B:state.B, DBL:state.DBL,
@@ -3448,6 +3456,12 @@ const adGrp = document.createElement('div'); adGrp.className = 'adgrp'; $('boxCe
 const aRow = makeCtrl(adGrp, 'عرض العدسة|A', range(44, 62, 0.5), mm, () => state.A, v => state.A = v);
 const sq = document.createElement('div'); sq.className = 'adsq'; sq.textContent = '□'; adGrp.appendChild(sq);
 const dRow = makeCtrl(adGrp, 'الجسر|DBL', range(12, 24, 0.5), mm, () => state.DBL, v => state.DBL = v);
+// plastic bridge by hand: thickness (top edge to bottom edge in the middle) and height; the photo's reading is the starting point
+const bridgeBase = () => customLine && state.shape === 'custom' ? (customLine.pts[0][1] - customLine.pts[customLine.pts.length - 1][1]) * state.B / customLine.B : photoBridge() ? (customBridge.top - customBridge.bot) * state.B / 2 : 4;
+const brGrp = document.createElement('div'); brGrp.className = 'cells'; brGrp.id = 'bridgeCells'; brGrp.style.marginTop = '8px'; $('boxCells').after(brGrp);
+makeCtrl(brGrp, 'سُمك الجسر|Bridge', range(1.5, 18, 0.5), mm, () => bridgeBase() + (state.bridgeDH || 0), v => state.bridgeDH = v - bridgeBase());
+makeCtrl(brGrp, 'ارتفاع الجسر|↑ ↓', range(-6, 6, 0.5), v => v === 0 ? 'الأصل' : (v > 0 ? 'أعلى ' : 'أوطى ') + Math.abs(v).toFixed(1), () => state.bridgeDY || 0, v => state.bridgeDY = v);
+refreshers.push(() => { brGrp.style.display = state.frame === 'plastic' ? '' : 'none'; }); brGrp.style.display = state.frame === 'plastic' ? '' : 'none';
 [bRow, $('depthRow')].forEach(r => { const m = document.createElement('div'); m.className = 'meas'; m.textContent = 'قِس بنفسك'; r.prepend(m); });
 
 /* Yellow "measure it yourself" reminders:
@@ -3475,7 +3489,7 @@ function setAtt(k, on){
 }
 [aRow, dRow].forEach(r => ['change', 'wheelclose'].forEach(ev => r.addEventListener(ev, () => setAtt('B', true))));
 ['change', 'wheelclose'].forEach(ev => { bRow.addEventListener(ev, () => setAtt('B', false)); $('depthRow').addEventListener(ev, () => setAtt('D', false)); });
-document.querySelectorAll('#frameBtns .gbtn').forEach(btn => btn.addEventListener('click', () => { framePicked = true; setAtt('B', true); setAtt('D', state.frame !== 'rimless'); }));
+document.querySelectorAll('#frameBtns .gbtn').forEach(btn => btn.addEventListener('click', () => { framePicked = true; if (lastPhoto && lastPhoto.tablet && state.shape === 'custom') runTabletMeasure(lastPhoto.tablet, { A:lastPhoto.A, force:state.frame }); setAtt('B', true); setAtt('D', state.frame !== 'rimless'); }));
 // every new customer starts with both reminders on (B always; Depth unless rimless)
 function armReminders(){ setAtt('B', true); setAtt('D', state.frame !== 'rimless'); }
 // typing any Rx value by hand also counts as "the Rx is in"
@@ -3558,7 +3572,7 @@ const RESET_KEYS = {
   rx:    ['R', 'L', 'pd', 'pdR', 'pdL', 'ocMode', 'ocManual'],
   lens:  ['index', 'design', 'ar'],
   style: ['frame', 'swatch', 'shape', 'depth'],
-  frame: ['depth', 'A', 'B', 'DBL', 'panto', 'wrap', 'showFrame', 'showOC', 'showGC']
+  frame: ['depth', 'A', 'B', 'DBL', 'bridgeDH', 'bridgeDY', 'panto', 'wrap', 'showFrame', 'showOC', 'showGC']
 };
 document.querySelectorAll('.rst').forEach(b => b.addEventListener('click', () => {
   for (const k of RESET_KEYS[b.dataset.reset]) state[k] = structuredClone(DEFAULTS[k]);
@@ -4373,7 +4387,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 129;
+const APP_V = 130;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
