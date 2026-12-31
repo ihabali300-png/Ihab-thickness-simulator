@@ -1014,6 +1014,8 @@ function buildEye(eye){
       return Math.max(0.9, Math.min(9, customRim[bi] * state.A)); });
     rimAt = raw.map((_, i) => { let sm = 0; for (let q = -3; q <= 3; q++) sm += raw[(i + q + N) % N]; return sm / 7; });
   }
+  const readyPlastic = type === 'plastic' && state.shape !== 'custom';   // the ready shapes are built like the photographed plastic frames: fuller on top and at the sides, slimmer below
+  if (readyPlastic){ const raw = Mt.map(m => { const l = Math.hypot(m.x, m.y) || 1; return 2.75 + 0.35 * m.y / l + 0.2 * (m.x * sgnT / l); }); rimAt = raw.map((_, i) => { let sm = 0; for (let q = -6; q <= 6; q++) sm += raw[(i + q + N) % N]; return sm / 13; }); }
   const rimBackZ = new Array(N).fill(null), oneD = new Array(N).fill(0), onePiece = state.showFrame && type === 'plastic';   // plastic: the whole front is one piece (buildPlasticFront)
   let shellEp = null, sweepRim = null;
 
@@ -1036,7 +1038,12 @@ function buildEye(eye){
   }
   // endpiece from the photo: a solid block on the temple side (its own piece, so the rim curve stays clean)
   let epHinge = null;
-  if (state.showFrame && type === 'plastic' && state.shape === 'custom' && customLine){   // the photo's own outline: the temple starts where the front ends
+  if (state.showFrame && readyPlastic){   // end piece: a rounded block where the upper temple side of the rim reaches out furthest
+    const out = C.map((c, i) => { const m = Mt[i], l = Math.hypot(m.x, m.y) || 1, w = nIn + rimAt[i]; return [(c.x + m.x / l * w) * sgnT, c.y + m.y / l * w]; }), xo = Math.max(...out.map(p => p[0])), h = Math.max(5.5, Math.min(7.5, 0.175 * state.B));
+    const top = Math.min(b + 1 - h * 0.15, Math.max(...out.filter(p => p[0] > xo - 0.1 * a).map(p => p[1])) + h * 0.12), m = Math.max(0.12 * b, top - h / 2); let i0 = 0; for (let i = 0; i < N; i++) if (Math.abs(C[i].y - m) - C[i].x * sgnT * 4 < Math.abs(C[i0].y - m) - C[i0].x * sgnT * 4) i0 = i;
+    let xi = Infinity; for (const p of out) if (p[0] > 0 && Math.abs(p[1] - m) < h / 2) xi = Math.min(xi, p[0]);
+    const tip = xo + 4.5, zF = zf[i0] - 1, zB0 = (rimBackZ[i0] !== null ? rimBackZ[i0] : zf[i0] - Math.max(baseD, 2)) + 0.5; shellEp = { in:xi - 1, tip, top:m + h / 2, bot:m - h / 2 }; epHinge = new THREE.Vector3(sgnT * tip, m, zF - Math.max(1.2, zF - zB0) / 2); }
+  else if (state.showFrame && type === 'plastic' && state.shape === 'custom' && customLine){   // the photo's own outline: the temple starts where the front ends
     const L = lineMM(), tip = Math.max(...L.map(p => p[0])), near = L.filter(p => p[0] > tip - 1.2 && p[1] > -0.8 * b).map(p => p[1]), hi = near.length ? Math.max(...near) : 0.3 * b, lo = near.length ? Math.min(...near) : 0; let h = Math.max(3, Math.min(8, hi - lo)); const m = tip > a + 6 || hi - lo < 9 ? (hi + lo) / 2 : hi - h * 0.75;
     let i0 = 0; for (let i = 0; i < N; i++) if (Math.abs(C[i].y - m) - C[i].x * sgnT * 4 < Math.abs(C[i0].y - m) - C[i0].x * sgnT * 4) i0 = i;
     const zF = zf[i0] - 1, zB0 = (rimBackZ[i0] !== null ? rimBackZ[i0] : zf[i0] - Math.max(baseD, 2)) + 0.5; shellEp = { in:tip - 3, tip, top:m + h / 2, bot:m - h / 2 }; epHinge = new THREE.Vector3(sgnT * tip, m, zF - Math.max(1.2, zF - zB0) / 2); }
@@ -1155,6 +1162,7 @@ function halfFrontOutline(rim, um, bridge, ep){   // u = towards the temple; um 
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){ const x = U0 + i * st, y = V0 + j * st; let d = smin(sdPoly(rim, x, y), sdPoly(br, x, y), 7);
     if (ep){ const cx = (ep.in + ep.tip) / 2, cy = (ep.top + ep.bot) / 2, r = Math.min(2.2, (ep.top - ep.bot) * 0.42), qx = Math.abs(x - cx) - (ep.tip - ep.in) / 2 + r, qy = Math.abs(y - cy) - (ep.top - ep.bot) / 2 + r; d = smin(d, Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(0, Math.max(qx, qy)) - r, 8); }
     F[j * nx + i] = d; }
+  for (let z = 0; z < 4; z++) for (const [d, w] of [[1, 0], [nx, 1]]){ const c = F.slice(); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++){ const k = j * nx + i, lo = w ? j > 0 : i > 0, hi = w ? j < ny - 1 : i < nx - 1; F[k] = (c[lo ? k - d : k] + c[k] + c[hi ? k + d : k]) / 3; } }   // moulded: every outer corner is eased by ~1 mm
   // follow the zero line from the bridge's top middle
   const val = (i, j) => i < 0 || j < 0 || i >= nx || j >= ny ? 9 : F[j * nx + i], segs = new Map(), key = (i, j, h) => (j * nx + i) * 2 + h, pt = new Map();
   const cut = (i, j, h) => { const k = key(i, j, h); if (!pt.has(k)){ const a = val(i, j), b = h ? val(i, j + 1) : val(i + 1, j), t = a / (a - b); pt.set(k, [U0 + (i + (h ? 0 : t)) * st, V0 + (j + (h ? t : 0)) * st]); } return k; };
@@ -1191,9 +1199,10 @@ function buildPlasticFront(root, eyes, photo){
     const zN = f.zf[f.iBridge], w0 = toW(e, new THREE.Vector3(0, 0, zN)), w1 = toW(e, new THREE.Vector3(s, 0, zN)), um = -(w0.x * s) / ((w1.x - w0.x) * s);   // where this eye's plane crosses the middle
     const reach = Math.min(...rim.map(p => p[0])) - um, H = state.DBL / 2;
     let prof = pb && pb.prof ? pb.prof.map((p, i, a) => [um + p[0] * H, ...[1, 2].map(q => { const l = a[i ? i - 1 : 1][q], r = a[Math.min(a.length - 1, i + 1)][q]; return (l + 2 * p[q] + r) / 4 * f.b; })])
-      : pb ? [[um, pb.top * f.b, pb.bot * f.b], [um + H * 0.5, pb.top * f.b, pb.bot * f.b]] : [[0, 0], [0.13, 0.04], [0.26, 0.16], [0.38, 0.35], [0.5, 0.6]].map(([t, d]) => [um + H * t, f.C[f.iBridge].y + 2.6 - d, f.C[f.iBridge].y - 1.4 - d]);
+      : pb ? [[um, pb.top * f.b, pb.bot * f.b], [um + H * 0.5, pb.top * f.b, pb.bot * f.b]] : [[0, 0], [0.13, 0.04], [0.26, 0.16], [0.38, 0.35], [0.5, 0.6]].map(([t, d]) => [um + H * t, f.C[f.iBridge].y + 3 - d, f.C[f.iBridge].y - 2.2 - d]);
     prof = prof.map(([u, t, bt]) => { const m = (t + bt) / 2, h = Math.max(0.9, (t - bt) / 2); return [u, m + h, m - h]; });
-    { const last = prof[prof.length - 1], need = um + Math.max(1, reach) + 0.6; if (last[0] < need) prof.push([need, last[1], last[2]]); }
+    { const last = prof[prof.length - 1], at = Math.min(...rim.filter(p => p[0] < 0 && p[1] < last[1] && p[1] > last[2]).map(p => p[0])), need = Math.max(um + Math.max(1, reach), at < 0 ? at : -Infinity) + 0.6;   // reaches the rim at its own height, also on pointed shapes
+      if (last[0] < need) prof.push([need, last[1], last[2]]); }
     const dh = (state.bridgeDH || 0) / 2, dy = state.bridgeDY || 0, fade = (u, up) => { const a = -state.A / 2, e = up ? a + state.A * .2 : a, t = Math.max(0, Math.min(1, (e - u) / (e - um) * (up ? 1.6 : 1.15))); return t * t * (3 - 2 * t); };   // a raised top edge runs on over the rim, so it never stands up as a hump
     if (dh || dy) { const c = prof[prof.length - 1], lim = Math.max(-(c[1] - c[2]) / 2 + 0.75, dh); prof = prof.map(([u, t, bt]) => { const T = t + (dy + lim) * fade(u, dy + lim > 0), B = bt + (dy - lim) * fade(u); return T - B < 1.2 ? [u, (T + B) / 2 + .6, (T + B) / 2 - .6] : [u, T, B]; }); }
     const O = photo ? photoFrontOutline(um, f.C.map((c, i) => { const [x, y] = nl(i); return [(c.x + x * f.nIn) * s, c.y + y * f.nIn]; }), dh, dy, fade) : halfFrontOutline(rim, um, prof, f.ep); if (!O){ window.__frontWhy = "outline"; return false; } info[k] = { e, f, s, N, um, O, nl, reach, zN };
@@ -3459,7 +3468,7 @@ const aRow = makeCtrl(adGrp, 'عرض العدسة|A', range(44, 62, 0.5), mm, ()
 const sq = document.createElement('div'); sq.className = 'adsq'; sq.textContent = '□'; adGrp.appendChild(sq);
 const dRow = makeCtrl(adGrp, 'الجسر|DBL', range(12, 24, 0.5), mm, () => state.DBL, v => state.DBL = v);
 // plastic bridge by hand: thickness (top edge to bottom edge in the middle) and height; the photo's reading is the starting point
-const bridgeBase = () => customLine && state.shape === 'custom' ? (customLine.pts[0][1] - customLine.pts[customLine.pts.length - 1][1]) * state.B / customLine.B : photoBridge() ? (customBridge.top - customBridge.bot) * state.B / 2 : 4;
+const bridgeBase = () => customLine && state.shape === 'custom' ? (customLine.pts[0][1] - customLine.pts[customLine.pts.length - 1][1]) * state.B / customLine.B : photoBridge() ? (customBridge.top - customBridge.bot) * state.B / 2 : 5;
 const brGrp = document.createElement('div'); brGrp.className = 'cells'; brGrp.id = 'bridgeCells'; brGrp.style.marginTop = '8px'; $('boxCells').after(brGrp);
 makeCtrl(brGrp, 'سُمك الجسر|Bridge', range(1.5, 18, 0.5), mm, () => bridgeBase() + (state.bridgeDH || 0), v => state.bridgeDH = v - bridgeBase());
 makeCtrl(brGrp, 'ارتفاع الجسر|↑ ↓', range(-6, 6, 0.5), v => v === 0 ? 'الأصل' : (v > 0 ? 'أعلى ' : 'أوطى ') + Math.abs(v).toFixed(1), () => state.bridgeDY || 0, v => state.bridgeDY = v);
@@ -4389,7 +4398,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 131;
+const APP_V = 132;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

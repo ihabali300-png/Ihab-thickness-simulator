@@ -37,6 +37,8 @@ export function openings(A){
   return { F, P, dis }; }
 
 const sdPoly = (P, x, y) => { let d = Infinity, s = 1; for (let i = 0, j = P.length - 1; i < P.length; j = i++){ const ex = P[j][0] - P[i][0], ey = P[j][1] - P[i][1], wx = x - P[i][0], wy = y - P[i][1], t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1))), bx = wx - ex * t, by = wy - ey * t; d = Math.min(d, bx * bx + by * by); const c1 = y >= P[i][1], c2 = y < P[j][1], c3 = ex * wy > ey * wx; if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s; } return s * Math.sqrt(d); };
+function fillDents(L, on, d0, d1){ let a = L.findIndex(on), b = L.length - 1; while (b > a && !on(L[b])) b--; if (a < 0 || b - a < 4) return L; const h = []; for (let i = a; i <= b; i++){ while (h.length > 1){ const o = L[h[h.length - 2]], q = L[h[h.length - 1]], p = L[i]; if ((q[0] - o[0]) * (p[1] - o[1]) - (q[1] - o[1]) * (p[0] - o[0]) <= 0) h.pop(); else break; } h.push(i); }
+  const R = L.map(p => p.slice()); for (let k = 1; k < h.length; k++){ const A = L[h[k - 1]], B = L[h[k]], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy); if (h[k] - h[k - 1] < 2 || l < 1e-6) continue; const D = []; for (let i = h[k - 1] + 1; i < h[k]; i++) D.push(((L[i][0] - A[0]) * dy - (L[i][1] - A[1]) * dx) / l); const mx = Math.max(...D.map(Math.abs)), t = Math.max(0, Math.min(1, (d1 - mx) / (d1 - d0))); if (!t) continue; D.forEach((d, q) => { const i = h[k - 1] + 1 + q; R[i][0] -= dy / l * d * t; R[i][1] += dx / l * d * t; }); } return R; }
 /* the end piece: hinge metal and the folded arm confuse the map there, but its upper and lower edges are seen well. Both edges are followed as far as they are steady,
    carried on straight to where the block ends, and closed with a softly rounded end, as it is moulded. Works on both sides and takes their mean; null when the front has no end piece */
 function endPiece(Sd, nx, ny, um, V0, st, px, x0){
@@ -75,6 +77,9 @@ export function frontLine(B, F, P, px, minRim, w){ // px: page px per real mm
   const ends = [...segs.keys()].filter(k => segs.get(k).length === 1 && pt.get(k)[0] < um + 1e-6), seen = new Set(); let best = null;
   for (const s of ends){ if (seen.has(s)) continue; const line = [pt.get(s)]; let prev = null, cur = s; seen.add(s); for (let g = 0; g < 6000; g++){ const n = segs.get(cur).find(k => k !== prev); if (n === undefined) break; prev = cur; cur = n; line.push(pt.get(cur)); } seen.add(cur); if (!ends.includes(cur) || cur === s) continue; if (line[0][1] > line[line.length - 1][1]) line.reverse(); if (!best || line.length > best.length) best = line; }
   if (!best || Math.max(...best.map(p => p[0])) < x1) return null;
+  // moulded edges have no shallow dents: under the lens, and on an end that has no separate block, small bites are bridged; deep ones are design and stay
+  const yb = yc + hh * .35; best = fillDents(best, p => p[1] > yb && p[0] > x0 * .8, .65 * px, 1.1 * px);
+  if (!tab){ const far = Math.max(...best.map(p => p[0])); if (far > x1 + 2 * px) best = fillDents(best, p => p[0] > far - 2.6 * px, 1.6 * px, 2.4 * px); }
   return { um, line:smoothOpen(best, 3.2, 1.1 * px) }; }
 /* even spacing + gaussian polish without shrinking; the two ends stay on the middle line and leave it level */
 export function smoothOpen(L, step, sig){ const c = [0]; for (let i = 1; i < L.length; i++) c.push(c[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); const n = Math.max(20, Math.round(c[c.length - 1] / step)); let j = 0, Q = []; for (let i = 0; i <= n; i++){ const s = c[c.length - 1] * i / n; while (j < L.length - 2 && c[j + 1] < s) j++; const f = (s - c[j]) / (c[j + 1] - c[j] || 1); Q.push([L[j][0] + (L[j + 1][0] - L[j][0]) * f, L[j][1] + (L[j + 1][1] - L[j][1]) * f]); }
