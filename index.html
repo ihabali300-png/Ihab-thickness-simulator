@@ -1199,7 +1199,7 @@ function buildPlasticFront(root, eyes, photo){
     const O = photo ? photoFrontOutline(um, f.C.map((c, i) => { const [x, y] = nl(i); return [(c.x + x * f.nIn) * s, c.y + y * f.nIn]; }), dh, dy, fade) : halfFrontOutline(rim, um, prof, f.ep); if (!O){ window.__frontWhy = "outline"; return false; } info[k] = { e, f, s, N, um, O, nl, reach, zN };
   }
   for (const k of ['R', 'L']){
-    const { e, f, s, N, um, O, nl, reach } = info[k], M = O.length, r = Math.min(1.1, f.D0 * 0.3, (O[0][1] - O[O.length - 1][1]) * 0.35);
+    const { e, f, s, N, um, O, nl, reach } = info[k], M = O.length, r = Math.min(1.7, f.D0 * 0.4, (O[0][1] - O[O.length - 1][1]) * 0.35);
     const nO = O.map((p, j) => { if (j === 0) return [0, 1]; if (j === M - 1) return [0, -1]; const a = O[j - 1], c = O[j + 1], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [-(c[1] - a[1]) / l, (c[0] - a[0]) / l]; });   // the outline runs clockwise in (u, y)
     // the closing run down the middle line (a cap edge only, no wall)
     const mid = [], yT = O[0][1], yB = O[M - 1][1], nm = 7; for (let q = 1; q < nm; q++) mid.push([um, yB + r + (yT - yB - 2 * r) * q / nm]);
@@ -1218,9 +1218,10 @@ function buildPlasticFront(root, eyes, photo){
     const faceOf = new Map(); for (const [i, o] of path) if (!faceOf.has(o)) faceOf.set(o, i); else { const p = inn[i], q = inn[faceOf.get(o)]; if (Math.hypot(p[0] - o.p[0], p[1] - o.p[1]) < Math.hypot(q[0] - o.p[0], q[1] - o.p[1])) faceOf.set(o, i); }
     const G = f.C.map((c, i) => { const [nx, ny] = nl(i); return n => [(c.x + n * nx) * s, c.y + n * ny]; }), inRing = G.map(g => g(f.nIn));
     // edge rounding never eats more than half of a thin rim
-    let rr = ring.map(q => { let d = Infinity; for (const g of inRing) d = Math.min(d, Math.hypot(g[0] - q.p[0], g[1] - q.p[1])); return Math.min(r, d * 0.42); }); for (let z = 0; z < 6; z++) rr = rr.map((v, j2) => Math.min(v, (rr[(j2 + R - 1) % R] + v + rr[(j2 + 1) % R]) / 3 + 0.02));
-    const out = ring.map((q, j2) => { const i = faceOf.get(q) ?? 0, w = ease(q.p[0]), zF = f.zf[i] + (zMid - f.zf[i]) * w, Do = f.D[i] + (f.D0 - f.D[i]) * w, zB = zF - Do, rj = q.m ? r : rr[j2], at = t => [q.p[0] - q.n[0] * rj * t, q.p[1] - q.n[1] * rj * t], a = at(1), b = at(0.293);
-      return { m:q.m, i, w, a, zF, zB, side:[V(a[0], a[1], zF), V(b[0], b[1], zF - rj * 0.293), V(q.p[0], q.p[1], zF - rj), V(q.p[0], q.p[1], zB + rj), V(b[0], b[1], zB + rj * 0.293), V(a[0], a[1], zB)] }; });
+    let rr = ring.map(q => { let d = Infinity; for (const g of inRing) d = Math.min(d, Math.hypot(g[0] - q.p[0], g[1] - q.p[1])); return Math.min(r, d * 0.5); }); for (let z = 0; z < 6; z++) rr = rr.map((v, j2) => Math.min(v, (rr[(j2 + R - 1) % R] + v + rr[(j2 + 1) % R]) / 3 + 0.02));
+    const NA = 6;   // a polished edge: a true quarter round, not a bevel
+    const out = ring.map((q, j2) => { const i = faceOf.get(q) ?? 0, w = ease(q.p[0]), zF = f.zf[i] + (zMid - f.zf[i]) * w, Do = f.D[i] + (f.D0 - f.D[i]) * w, zB = zF - Do, rj = q.m ? r : rr[j2], at = t => [q.p[0] - q.n[0] * rj * t, q.p[1] - q.n[1] * rj * t], a = at(1), arc = Array.from({ length:NA + 1 }, (_, t) => t / NA * Math.PI / 2);
+      return { m:q.m, i, w, a, zF, zB, side:[...arc.map(t => { const b = at(1 - Math.sin(t)); return V(b[0], b[1], zF - rj * (1 - Math.cos(t))); }), ...arc.slice().reverse().map(t => { const b = at(1 - Math.sin(t)); return V(b[0], b[1], zB + rj * (1 - Math.cos(t))); })] }; });
     const pos = [], nor = [], front = [], rest = [], put = (v, n) => { pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); return pos.length / 3 - 1; };
     const org = toW(e, new THREE.Vector3(0, 0, 0)), nv = (u, y, w) => { const v = toW(e, new THREE.Vector3(u * s / f.R1, y / f.R1, 1)).sub(org).normalize(); v.x *= 1 - w; return v.normalize(); };   // the face is lit by the lens curve it follows: no streaks, no folds
     const nOut = out.map(q => q.w > 0.5 ? nv(q.a[0], q.a[1], q.w) : nv(...inRing[q.i].map((v, t) => v * (1 - q.w * 2) + q.a[t] * q.w * 2), q.w)), nInn = inRing.map(g => nv(g[0], g[1], 0));
@@ -1233,16 +1234,17 @@ function buildPlasticFront(root, eyes, photo){
     for (let go = 0; go < 6 && !tri; go++){ const jit = (p, q) => go ? new THREE.Vector2(p.x + 0.004 * go * Math.sin(q * 12.9 + go), p.y + 0.004 * go * Math.cos(q * 7.7 + go)) : p.clone(), T3 = THREE.ShapeUtils.triangulateShape(oOut.map(q => jit(oc[q], q)), [oIn.map(q => jit(hc[q], q + 999))]);
       let ar = 0; for (const t of T3){ const [p, q, z] = t.map(k2 => all[k2][0]); ar += Math.abs((q[0] - p[0]) * (z[1] - p[1]) - (z[0] - p[0]) * (q[1] - p[1])) / 2; } if (Math.abs(ar - want) < 0.02 * want) tri = T3; else window.__frontWhy = [go, ar, want, T3.length].join(' '); }
     if (!tri) return false;
-    const fi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q]), nInn[q]) : put(out[q].side[0], nOut[q])), bi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q] - f.D[q]), nInn[q].clone().negate()) : put(out[q].side[5], nOut[q].clone().negate()));
+    const fi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q]), nInn[q]) : put(out[q].side[0], nOut[q])), bi = all.map(([p, h, q]) => h ? put(V(p[0], p[1], f.zf[q] - f.D[q]), nInn[q].clone().negate()) : put(out[q].side[2 * NA + 1], nOut[q].clone().negate()));
     const cw = s < 0; for (const [p, q, z] of tri){ if (cw){ front.push(fi[p], fi[z], fi[q]); rest.push(bi[p], bi[q], bi[z]); } else { front.push(fi[p], fi[q], fi[z]); rest.push(bi[p], bi[z], bi[q]); } }
-    { const F = [inRing, band].map(L => L.map((p, i) => put(V(p[0], p[1], f.zf[i]), nInn[i]))), Bk = [inRing, band].map(L => L.map((p, i) => put(V(p[0], p[1], f.zf[i] - f.D[i]), nInn[i].clone().negate())));
+    const lip = inRing.map((_, i) => Math.max(0, Math.min(0.55, bw[i] * 0.6, (f.zf[i] - f.zA[i] - f.bwf[i]) * 0.6))), nLip = inRing.map((_, i) => { const [x, y] = nl(i), v = toW(e, new THREE.Vector3(-x, -y, 0)).sub(org).normalize(); return nInn[i].clone().addScaledVector(v, 1.1 * lip[i] / 0.55).normalize(); });   // the edge at the lens is eased as well
+    { const F = [inRing, band].map((L, h) => L.map((p, i) => put(V(p[0], p[1], f.zf[i] - (h ? 0 : lip[i])), h ? nInn[i] : nLip[i]))), Bk = [inRing, band].map(L => L.map((p, i) => put(V(p[0], p[1], f.zf[i] - f.D[i]), nInn[i].clone().negate())));
       const face = (...t) => { const [a, b, c] = t.map(([h, i]) => (h ? band : inRing)[i]), ccw = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) > 0, [x, y, z] = ccw !== cw ? t : [t[0], t[2], t[1]]; front.push(...[x, y, z].map(([h, i]) => F[h][i])); rest.push(...[x, z, y].map(([h, i]) => Bk[h][i])); };
       for (let i = 0; i < N; i++){ const i2 = (i + 1) % N; face([0, i], [1, i], [0, i2]); face([1, i], [1, i2], [0, i2]); } }
     // rounded outer edge
-    { const O3 = q => { const n = ring[q].n, v = toW(e, new THREE.Vector3(n[0] * s, n[1], 0)).sub(org); if (ring[q].m) v.x = 0; return v.normalize(); }, b = out.map((q, z) => { if (q.m && !ring[z].n[1]) return null; const nn = O3(z), F0 = nOut[z], m = F0.clone().add(nn).normalize(), mb = nn.clone().sub(F0).normalize(); return [F0, m, nn, nn, mb, F0.clone().negate()].map((n, t) => put(q.side[t], n)); });
-      for (let q = 0; q < R; q++){ const q2 = (q + 1) % R, A = b[q], Bq = b[q2]; if (!A || !Bq || (out[q].m && out[q2].m)) continue; for (let t = 0; t < 5; t++){ const x1 = A[t], x2 = A[t + 1], y1 = Bq[t], y2 = Bq[t + 1]; if (cw) front.push(x1, x2, y1, x2, y2, y1); else front.push(x1, y1, x2, x2, y1, y2); } } }
+    { const O3 = q => { const n = ring[q].n, v = toW(e, new THREE.Vector3(n[0] * s, n[1], 0)).sub(org); if (ring[q].m) v.x = 0; return v.normalize(); }, b = out.map((q, z) => { if (q.m && !ring[z].n[1]) return null; const nn = O3(z), F0 = nOut[z], mix = (t, sg) => F0.clone().multiplyScalar(sg * Math.cos(t / NA * Math.PI / 2)).addScaledVector(nn, Math.sin(t / NA * Math.PI / 2)).normalize(); return q.side.map((v, t) => put(v, t <= NA ? mix(t, 1) : mix(2 * NA + 1 - t, -1))); });
+      for (let q = 0; q < R; q++){ const q2 = (q + 1) % R, A = b[q], Bq = b[q2]; if (!A || !Bq || (out[q].m && out[q2].m)) continue; for (let t = 0; t <= 2 * NA; t++){ const x1 = A[t], x2 = A[t + 1], y1 = Bq[t], y2 = Bq[t + 1]; if (cw) front.push(x1, x2, y1, x2, y2, y1); else front.push(x1, y1, x2, x2, y1, y2); } } }
     // lens groove
-    { const lv = [[f.nIn, i => f.zf[i] - f.D[i]], [f.nIn, i => f.zA[i] - f.bwb[i]], [0.08, i => f.zA[i]], [f.nIn, i => f.zA[i] + f.bwf[i]], [f.nIn, i => f.zf[i]]];
+    { const lv = [[f.nIn, i => f.zf[i] - f.D[i]], [f.nIn, i => f.zA[i] - f.bwb[i]], [0.08, i => f.zA[i]], [f.nIn, i => f.zA[i] + f.bwf[i]], [f.nIn, i => f.zf[i] - lip[i]]];
       const nn = inRing.map((_, i) => { const [x, y] = nl(i); return toW(e, new THREE.Vector3(-x, -y, 0)).sub(org).normalize(); }), id = lv.map(([o, z]) => G.map((g, i) => { const p = g(o); return put(V(p[0], p[1], z(i)), nn[i]); }));
       for (let t = 0; t < 4; t++) for (let i = 0; i < N; i++){ const i2 = (i + 1) % N, a1 = id[t][i], b1 = id[t + 1][i], a2 = id[t][i2], b2 = id[t + 1][i2]; rest.push(a1, a2, b1, b1, a2, b2); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex([...front, ...rest]);   // nearest faces first: a clear frame then shows one layer
@@ -4387,7 +4389,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 130;
+const APP_V = 131;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
