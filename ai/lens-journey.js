@@ -1,0 +1,183 @@
+/* Lens journey: round blanks before the client's eyes (optical centre +, frame shape drawn on them) → edging to the frame shape → mounting, with the thickness falling live.
+   The blank uses the SAME front/back surfaces as the mounted lens (eye.lab.rel), only carried out to the blank's edge,
+   so every number shown is computed, never drawn by hand. One blank per eye, centred on the optical centre. */
+const STOCK = [65, 70, 75, 80, 85];      // usual single-vision blank diameters (mm)
+const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const T = { face:1.5, grind:6.1, leave:7.0, frame:8.4, seat:9.6, end:11.4 };   // timeline marks (s)
+const TURNS = 4;
+
+export function createJourney({ THREE, scene, controls, mats, api }){
+  let on = false, stage = 'off', t0 = 0, J = null, dust = null;
+  const el = document.createElement('div'); el.id = 'lj'; el.innerHTML = `
+    <div class="ljc" role="status"><div data-c="0"><small>الخامة المدوّرة</small><b id="lj0">–</b></div><i>◀</i><div data-c="1"><small>بعد القص</small><b id="lj1">–</b></div><i>◀</i><div data-c="2"><small id="lj2t">الظاهر ورا الفريم</small><b id="lj2">–</b></div></div>
+    <div class="lji" id="lji"></div>
+    <div class="ljm" id="ljm"></div>
+    <div class="ljv"><button type="button" data-v="front">أمامي</button><button type="button" data-v="side">جانبي</button><button type="button" data-v="top">علوي</button><button type="button" data-v="spin">🔄 دوران</button><button type="button" data-v="ghost" class="on">🟠 الخامة</button></div>
+    <div class="ljb"><button type="button" id="ljGo">✂️ قص وركّب</button><button type="button" id="ljX" aria-label="خروج من رحلة العدسة">✕</button></div>`;
+  const $ = id => el.querySelector('#' + id);
+  const msg = h => { $('ljm').innerHTML = h; };
+  const cell = k => el.querySelectorAll('[data-c]').forEach(c => c.classList.toggle('on', +c.dataset.c === k));
+  const mm = v => v.toFixed(1) + ' مم';
+
+  // edge colour = its thickness: pale up to 2 mm, yellow about 4, orange-red from 8
+  const HC = new THREE.Color(), H0 = new THREE.Color(0xe3ecef), H1 = new THREE.Color(0xfacc15), H2 = new THREE.Color(0xf0502a), HEAT = t => t < 4 ? HC.copy(H0).lerp(H1, clamp((t - 2) / 2, 0, 1)) : HC.copy(H1).lerp(H2, clamp((t - 4) / 4, 0, 1));
+  function label(t){ const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#0b1a0fe6'; x.beginPath(); x.roundRect(4, 4, 248, 88, 26); x.fill(); x.lineWidth = 5; x.strokeStyle = '#fb923c'; x.stroke(); x.fillStyle = '#ffd9b0'; x.font = '800 50px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 128, 51);
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(c), transparent:true, depthTest:false, depthWrite:false, toneMapped:false })); m.material.map.colorSpace = THREE.SRGBColorSpace; m.scale.set(21, 7.9, 1); m.layers.set(1); m.renderOrder = 9; return m; }
+  function makeEye(e, root){
+    const { S, ocx, ocy, rel, tc, plus } = e.lab, N = S.length;
+    const q = S.map(p => ({ x:p.x - ocx, y:p.y - ocy })), r = q.map(p => Math.hypot(p.x, p.y)), th = q.map(p => Math.atan2(p.y, p.x));
+    const need = 2 * Math.max(...r) + 2, rb0 = Math.abs(e.stats.R2a) < 1e4 ? Math.min(Math.abs(e.stats.R2a), Math.abs(e.stats.R2b)) : 1e4;
+    // plus lenses are ordered to size (a bigger blank would run out of edge); minus and plano come in stock diameters
+    const dia = plus ? Math.ceil(need) : Math.min(STOCK.find(d => d >= need) ?? Math.ceil(need), Math.max(need, 2 * 0.93 * rb0));
+    const Rb = dia / 2, zAt = (x, y) => { const s = rel(x + ocx, y + ocy), f = s.zf; return [f, Math.min(s.zb - tc, f - 0.3)]; };
+    const off = th.map(a => ((-Math.PI / 2 - a) % TAU + TAU) % TAU), rmin = Math.min(...r);
+    // body: two caps + a flat edge band, rewritten in place while it is being ground
+    const K = 12, nC = 1 + K * N, mk = (n, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setIndex(idx); return g; };
+    const capIdx = flip => { const o = [], tri = (a, b, c) => flip ? o.push(a, c, b) : o.push(a, b, c);
+      for (let i = 0; i < N; i++) tri(0, 1 + i, 1 + (i + 1) % N);
+      for (let k = 1; k < K; k++) for (let i = 0; i < N; i++){ const i2 = (i + 1) % N, a = 1 + (k - 1) * N + i, b = 1 + (k - 1) * N + i2, c = 1 + k * N + i, d = 1 + k * N + i2; tri(a, c, d); tri(a, d, b); } return o; };
+    const edIdx = []; for (let i = 0; i < N; i++){ const i2 = (i + 1) % N; edIdx.push(i * 2, i2 * 2, i * 2 + 1, i * 2 + 1, i2 * 2, i2 * 2 + 1); }
+    const heat = new Float32Array(N * 6), gF = mk(nC, capIdx(false)), gB = mk(nC, capIdx(true)), gE = mk(N * 2, edIdx); gE.setAttribute('color', new THREE.BufferAttribute(heat, 3));
+    const piv = new THREE.Group(), body = new THREE.Group(), line = new THREE.Group(); piv.add(body, line);
+    const ms = [new THREE.Mesh(gF, mats.lens), new THREE.Mesh(gB, mats.lens), new THREE.Mesh(gE, mats.edge), new THREE.Mesh(gF, mats.ar)];
+    ms.forEach((m, i) => { m.layers.set(1); m.renderOrder = i === 3 ? 3 : 2; m.frustumCulled = false; body.add(m); });
+    const tube = (pts, rad, mat, order = 4) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), Math.min(260, pts.length * 2), rad, 6, true), mat); m.layers.set(1); m.renderOrder = order; return m; };
+    const pick = q.filter((_, i) => i % 3 === 0);
+    const draw = tube(pick.map(p => new THREE.Vector3(p.x, p.y, zAt(p.x, p.y)[0] + 0.25)), 0.42, mats.line); line.add(draw);
+    const cross = new THREE.Group(); for (const [w, h, m, z] of [[13.2, 2.1, mats.plusBack, 0.4], [2.1, 13.2, mats.plusBack, 0.4], [12, 0.95, mats.plus, 0.5], [0.95, 12, mats.plus, 0.5]]){ const a = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); a.position.z = z; a.layers.set(1); a.renderOrder = 4.5 + z; cross.add(a); } piv.add(cross);
+    // what the blank was: a solid piece of glass round the mounted lens (thick lit wall, glossy faces, bright rims)
+    const ghost = new THREE.Group(), NR = 120, ring = (b, R = Rb) => Array.from({ length:NR }, (_, i) => { const a = i / NR * TAU, x = R * Math.cos(a), y = R * Math.sin(a); return new THREE.Vector3(x, y, zAt(x, y)[b]); });
+    const put = (g, m, o) => { const k = new THREE.Mesh(g, m); k.layers.set(1); k.renderOrder = o; k.frustumCulled = false; ghost.add(k); return k; };
+    ghost.add(tube(ring(0), 0.3, mats.ghost), tube(ring(1), 0.3, mats.ghost));
+    { const f = ring(0), k = ring(1), p = [], nn = [], cc = [], ix = [], M = 5;   // wall, slightly lighter in the middle like a ground edge
+      for (let i = 0; i < NR; i++) for (let j = 0; j <= M; j++){ const t = j / M; p.push(f[i].x, f[i].y, f[i].z + (k[i].z - f[i].z) * t); nn.push(f[i].x / Rb, f[i].y / Rb, (0.5 - t) * 0.5); HEAT(f[i].z - k[i].z); HC.lerp(H2, 0.35).multiplyScalar(0.72 + 0.5 * Math.sin(Math.PI * t)); cc.push(HC.r, HC.g, HC.b); }
+      for (let i = 0; i < NR; i++) for (let j = 0; j < M; j++){ const i2 = (i + 1) % NR, A = i * (M + 1) + j, B = A + 1, C = i2 * (M + 1) + j, D = C + 1; ix.push(A, B, C, C, B, D); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); g.setIndex(ix);
+      put(g, mats.wallFar, 1.2); put(g, mats.wallNear, 3.6); }
+    for (const b of [1, 0]){ const g = mk(nC, capIdx(b === 1)), P = g.attributes.position; P.setXYZ(0, 0, 0, zAt(0, 0)[b]); for (let k = 1; k <= K; k++) for (let i = 0; i < N; i++){ const f = Rb * k / K / r[i], x = q[i].x * f, y = q[i].y * f; P.setXYZ(1 + (k - 1) * N + i, x, y, zAt(x, y)[b]); } g.computeVertexNormals(); put(g, mats.ghostCap, b ? 1.4 : 3.4); }
+    // dimension arrow across the thickest place of the blank's edge (upper, towards the temple)
+    { let ba = 0, bt = -1; for (let i = 0; i < 24; i++){ const a = Math.PI / 2 - e.sgnT * (0.15 + i / 23 * 0.9), x = Rb * Math.cos(a), y = Rb * Math.sin(a), z = zAt(x, y); if (z[0] - z[1] > bt + 0.02){ bt = z[0] - z[1]; ba = a; } }
+      const c = Math.cos(ba), n = Math.sin(ba), z = zAt(Rb * c, Rb * n), at = (R, zz) => new THREE.Vector3(R * c, R * n, zz), bar = (u, v, rad) => { const d = v.clone().sub(u), m = put(new THREE.CylinderGeometry(rad, rad, d.length(), 10), mats.dim, 5); m.position.copy(u).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); };
+      for (const zz of z) bar(at(Rb + 0.6, zz), at(Rb + 7, zz), 0.28); bar(at(Rb + 5, z[0]), at(Rb + 5, z[1]), 0.34);
+      for (const [zz, s] of [[z[0], 1], [z[1], -1]]){ const h = Math.min(1.9, bt * 0.3), m = put(new THREE.ConeGeometry(1, h, 14), mats.dim, 5); m.position.copy(at(Rb + 5, zz - s * h / 2)); m.rotation.x = s * Math.PI / 2; }
+      const tag = label(bt.toFixed(1) + ' mm'); tag.position.copy(at(Rb + 13, (z[0] + z[1]) / 2)); ghost.add(tag); }
+    ghost.visible = false; piv.add(ghost);
+    // rest pose = exactly where the real lens sits in the frame
+    const M = e.group.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(ocx, ocy, 0)), rest = { p:new THREE.Vector3(), q:new THREE.Quaternion() };
+    M.decompose(rest.p, rest.q, new THREE.Vector3());
+    const real = e.group.children.filter(m => m.layers.mask === 2), cur = new Float32Array(N);
+    const E = { e, piv, body, line, draw, plus:cross, ocy, ghost, rest, real, Rb, dia, rmin, r, N, cur, thick:0, sgn:e.sgnT, tc };
+    E.shape = rot => {   // rot = how far the lens has turned on the wheel (null = untouched blank)
+      let mx = tc; const pF = gF.attributes.position, pB = gB.attributes.position, pE = gE.attributes.position; let z = zAt(0, 0); pF.setXYZ(0, 0, 0, z[0]); pB.setXYZ(0, 0, 0, z[1]);
+      for (let i = 0; i < N; i++){ let R = Rb;
+        if (rot !== null && rot >= off[i]){ const last = off[i] + TAU * Math.floor((rot - off[i]) / TAU), lim = Rb - (Rb - rmin) * clamp(last / (TAU * (TURNS - 1)), 0, 1); R = Math.max(r[i], lim); }
+        cur[i] = R; const ux = q[i].x / r[i], uy = q[i].y / r[i];
+        for (let k = 1; k <= K; k++){ const f = R * k / K, x = ux * f, y = uy * f, id = 1 + (k - 1) * N + i; z = zAt(x, y); pF.setXYZ(id, x, y, z[0]); pB.setXYZ(id, x, y, z[1]); }
+        pE.setXYZ(i * 2, ux * R, uy * R, z[0]); pE.setXYZ(i * 2 + 1, ux * R, uy * R, z[1]); mx = Math.max(mx, z[0] - z[1]); HEAT(z[0] - z[1]); heat.set([HC.r, HC.g, HC.b, HC.r, HC.g, HC.b], i * 6); }
+      gE.attributes.color.needsUpdate = true;
+      for (const g of [gF, gB, gE]){ g.attributes.position.needsUpdate = true; g.computeVertexNormals(); }
+      E.thick = mx; return mx; };
+    E.shape(null); E.blank = E.thick; { const p = gE.attributes.position; let m = 0; for (let i = 0; i < N; i++) m = Math.max(m, p.getZ(i * 2) - p.getZ(i * 2 + 1)); E.edge = m; }
+    E.shape(1e6); E.cut = E.thick; E.shape(null);
+    E.contact = (rot, Rw) => { let y = 1e9; for (let i = 0; i < N; i++){ const a = th[i] + rot, x = cur[i] * Math.cos(a); if (Math.abs(x) < Rw) y = Math.min(y, cur[i] * Math.sin(a) - Math.sqrt(Rw * Rw - x * x)); } return y; };
+    return E;
+  }
+
+  function makeWheel(){   // diamond wheel: grooved rim, steel sides, hub
+    const RW = 21, H = 17, V = [[4, -H / 2], [RW - 1.2, -H / 2], [RW, -H / 2 + 1], [RW, -1.6], [RW - 1.1, 0], [RW, 1.6], [RW, H / 2 - 1], [RW - 1.2, H / 2], [4, H / 2]].map(([x, y]) => new THREE.Vector2(x, y));
+    const g = new THREE.Group(), rim = new THREE.Mesh(new THREE.LatheGeometry(V, 72), mats.wheel), hub = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, H + 7, 32), mats.hub); g.add(rim, hub);
+    for (let i = 0; i < 6; i++){ const a = i / 6 * TAU; for (const s of [-1, 1]){ const h = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.5, 20), mats.hole); h.position.set(Math.cos(a) * 12.5, s * H / 2, Math.sin(a) * 12.5); g.add(h); } }
+    const o = new THREE.Group(); g.rotation.x = Math.PI / 2; o.add(g); o.userData.R = RW; return o;
+  }
+  function makeDust(n = 260){ const g = new THREE.BufferGeometry(), p = new Float32Array(n * 3).fill(9999); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    const m = new THREE.Points(g, mats.dust); m.frustumCulled = false; return { m, p, v:new Float32Array(n * 3), life:new Float32Array(n), n, k:0 }; }
+  function spray(x, y, z, dir, cnt){ for (let c = 0; c < cnt; c++){ const i = dust.k = (dust.k + 1) % dust.n, a = (dir > 0 ? 0.15 : Math.PI - 0.15) - (Math.random() * 0.9) * dir, s = 45 + Math.random() * 70; dust.p.set([x, y, z + (Math.random() - 0.5) * 6], i * 3); dust.v.set([Math.cos(a) * s, Math.sin(a) * s, (Math.random() - 0.35) * 40], i * 3); dust.life[i] = 0.35 + Math.random() * 0.4; } }
+  function stepDust(dt){ for (let i = 0; i < dust.n; i++){ if (dust.life[i] <= 0) continue; dust.life[i] -= dt; if (dust.life[i] <= 0){ dust.p[i * 3] = 9999; continue; } dust.v[i * 3 + 1] -= 160 * dt; for (let k = 0; k < 3; k++) dust.p[i * 3 + k] += dust.v[i * 3 + k] * dt; } dust.m.geometry.attributes.position.needsUpdate = true; }
+
+  /* neutral see-through head (assets/face.glb, CC0): pupils placed on the client's own mono PDs, behind the blanks.
+     It is drawn a little larger (GAP) so that, seen from the front, perspective keeps each pupil exactly behind its + mark */
+  const CAM = 250, GAP = 34, FIT = (CAM - 14 + GAP) / (CAM - 14);
+  let face = null, faceBusy = false;
+  function loadFace(){ if (face || faceBusy) return; faceBusy = true; api.load('assets/face.glb', g => { face = new THREE.Group(); const pre = [], skin = [];
+      g.scene.traverse(o => { if (o.isMesh) skin.push(o.geometry); });
+      for (const q of skin){ const a = new THREE.Mesh(q, mats.facePre), b = new THREE.Mesh(q, mats.face); a.renderOrder = -3; b.renderOrder = -2; face.add(a, b); }
+      for (const x of [-31.5, 31.5]) for (const [r0, r1] of [[0, 2.3], [5.1, 5.9]]){ const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 36), mats.iris); m.position.set(x, 0, 15.6); m.renderOrder = -1; face.add(m); }
+      if (J){ putFace(); api.poke(); } }, () => { faceBusy = false; }); }
+  function putFace(){ if (!face || !J) return; const [a, b] = J.eyes, k = (b.rest.p.x - a.rest.p.x) / 63 * FIT; face.scale.setScalar(k); face.position.set((a.rest.p.x + b.rest.p.x) / 2 * FIT, ((a.ocy + b.ocy) / 2 + 4) * FIT - 4, -GAP - 15 * k); J.g.add(face); }
+  const fade = v => { mats.face.uniforms.uA.value = v; mats.iris.opacity = 0.85 * v; if (face) face.visible = v > 0.01; };
+  const atEye = E => V3.set(E.rest.p.x, E.ocy, 0);
+
+  function drop(){ if (!J) return; if (face) J.g.remove(face); scene.remove(J.g); J.g.traverse(o => { o.geometry?.dispose(); if (o.isSprite){ o.material.map.dispose(); o.material.dispose(); } }); J.root.position.set(0, 0, 0); J.root.visible = true; for (const E of J.eyes) E.real.forEach(m => m.visible = true); J.marks.forEach(m => m.visible = true); J = null; }
+  function build(){
+    drop(); const root = api.root(), eyes = api.eyes(); if (!root || !eyes) return false;
+    root.updateMatrixWorld(true); const g = new THREE.Group(), L = [makeEye(eyes.R, root), makeEye(eyes.L, root)]; L.forEach(E => g.add(E.piv));
+    const wheels = L.map(() => { const w = makeWheel(); g.add(w); return w; }); dust = makeDust(); g.add(dust.m);
+    const gap = Math.max(...L.map(E => E.Rb)) + 4; scene.add(g); const marks = []; root.traverse(o => { if (o.userData.marker && o.visible) marks.push(o); });
+    L.forEach(E => E.real.forEach(m => m.visible = false)); marks.forEach(m => m.visible = false);
+    const w = L[0].blank >= L[1].blank ? L[0] : L[1], prot = Math.max(...L.map(E => E.e.stats.protMax ?? -1));
+    J = { g, root, eyes:L, wheels, gap, marks, blank:w.blank, cut:Math.max(L[0].cut, L[1].cut), prot:prot < 0 ? null : prot, dia:Math.max(L[0].dia, L[1].dia), plus:L.some(E => E.e.lab.plus), flat:w.blank < w.cut + 0.15, last:0, w }; g.userData.lj = true; putFace();
+    return true;
+  }
+  const Q = new THREE.Quaternion(), EU = new THREE.Euler(), V3 = new THREE.Vector3();
+  const tilt = (E, k, sway = 0) => Q.setFromEuler(EU.set((0.5 + sway * 0.05) * k, (E.sgn * 0.52 + sway * 0.16) * k, 0));
+  const home = E => V3.set(E.sgn * J.gap, 6, 0);
+  function numbers(k, live){ $('lj0').textContent = mm(J.blank); $('lj1').textContent = k >= 1 ? mm(live ?? J.cut) : '–'; $('lj2').textContent = k >= 2 ? (J.prot === null ? mm(J.cut) : mm(J.prot)) : '–'; $('lj2t').textContent = J.prot === null ? 'الحافة المكشوفة' : 'الظاهر ورا الفريم'; cell(k); }
+
+  function spec(){ const w = J.w, o = api.spec(); $('lji').innerHTML = `<span dir="ltr">${o}</span><span>القطر <b>${Math.round(w.dia)}</b></span><span>سُمك النص <b>${w.tc.toFixed(1)}</b></span><span>سُمك الحرف <b>${w.edge.toFixed(1)}</b></span>`; }
+  const views = k => { el.dataset.stage = k; };
+  function toBlank(quick = false){
+    stage = 'blank'; J.tf = performance.now() - (quick ? 9000 : 0); J.root.visible = false; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); $('ljGo').textContent = '✂️ قص وركّب'; $('ljGo').disabled = false; numbers(0); spec(); views('blank');
+    J.eyes.forEach(E => { E.shape(null); E.body.visible = E.line.visible = E.plus.visible = true; E.body.rotation.z = E.line.rotation.z = E.plus.rotation.z = 0; E.ghost.visible = false; E.real.forEach(m => m.visible = false); });
+    msg(J.flat && !J.plus ? 'المقاس صفر أو قريب منه، فالسُمك واحد. <button type="button" id="ljRx">اكتب مقاس النظر</button> عشان الفرق يبان' : 'علامة + هي المركز البصري قدام بؤبؤ العين، والأخضر شكل فريمك على الخامة');
+    $('ljRx')?.addEventListener('click', () => { close(); document.querySelector('[data-m=mRx]')?.click(); });
+    if (!quick) api.cam([0, 0, 1], CAM, [0, -4, -14], 700); api.poke();
+  }
+  function toDone(){
+    stage = 'done'; J.root.visible = true; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); $('ljGo').textContent = '🔁 من الأول'; $('ljGo').disabled = false; numbers(2);
+    J.eyes.forEach(E => { E.body.visible = E.line.visible = false; E.real.forEach(m => m.visible = true); E.piv.position.copy(E.rest.p); E.piv.quaternion.copy(E.rest.q); E.ghost.visible = J.showGhost !== false; E.plus.visible = true; E.plus.scale.setScalar(0.65); E.plus.rotation.z = 0; }); fade(0); spec(); views('done');
+    const pct = Math.round((1 - J.cut / J.blank) * 100);
+    msg(J.plus ? 'عدسة البلس سُمكها في النص، فالقص مش بيقلله. الفريم الأصغر هو اللي بيخليها تتعمل أرفع' : pct >= 3 ? `فريمك شال ${pct}٪ من السُمك. البرتقالي هو عدستك قبل القص، وجواها عدستك دلوقتي` : 'السُمك تقريبًا زي ما هو، لأن المقاس بسيط');
+    api.poke();
+  }
+  function go(){ if (stage === 'run') return; if (stage === 'done') toBlank(); stage = 'run'; t0 = performance.now(); J.last = t0; $('ljGo').disabled = true; views('run'); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); J.cams = 0; J.spin = 0; }
+
+  function tick(now){
+    if (!on || !J) return false;
+    const dt = Math.min(0.05, (now - (J.last || now)) / 1000); J.last = now;
+    if (stage === 'blank'){   // blanks glide to the eyes → centre mark → the frame shape is drawn on them
+      const u = (now - J.tf) / 1000, m = ss(u / 1.1), d = clamp((u - 1.5) / 1.5, 0, 1), pop = clamp((u - 1.0) / 0.45, 0, 1); fade(0.15 + 0.85 * ss(u / 0.8));
+      J.eyes.forEach(E => { E.piv.position.copy(atEye(E)); E.piv.position.x += E.sgn * 46 * (1 - m); E.piv.position.z += 46 * (1 - m); E.piv.quaternion.copy(tilt(E, 1 - m)); E.plus.scale.setScalar(Math.max(0.001, pop + 0.35 * Math.sin(pop * Math.PI))); const G = E.draw.geometry; G.setDrawRange(0, Math.floor(G.index.count / 6 * ss(d)) * 6); });
+      return u < 3.3; }
+    if (stage !== 'run') return false;
+    const t = (now - t0) / 1000, RW = J.wheels[0].userData.R;
+    if (t < T.leave){   // on the edger
+      const k = Math.sin(Math.PI * clamp(t / T.face, 0, 1)), sh = ss(t / T.face), g = clamp((t - T.face) / (T.grind - T.face), 0, 1), rot = g > 0 ? TAU * TURNS * (g < 0.06 ? g * g / 0.12 : g > 0.94 ? 1 - 0.03 - (1 - g) * (1 - g) / 0.12 + 0.0 : g - 0.03) / 0.94 : 0, out = ss((t - T.grind) / (T.leave - T.grind));
+      fade(1 - ss(t / 0.8)); if (t < T.face) msg('العدسة داخلة ماكينة القص'); else if (t < T.grind) msg('بتتقص على شكل فريمك، والحرف التخين بيتشال'); else msg('اتقصت على مقاس فريمك');
+      let live = 0; J.spin -= dt * 26;
+      J.eyes.forEach((E, n) => { const w = J.wheels[n], R = Math.min(rot, TAU * TURNS);
+        if (g > 0 && E.done !== (g >= 1)) {} live = Math.max(live, g > 0 ? E.shape(R) : E.blank);
+        E.draw.geometry.setDrawRange(0, Infinity); E.plus.scale.setScalar(1); const from = atEye(E).clone(); E.piv.position.copy(from.lerp(home(E), sh)); E.piv.quaternion.copy(tilt(E, k)); E.body.rotation.z = E.line.rotation.z = E.plus.rotation.z = R % TAU;
+        const y = E.contact(R, RW); w.visible = true; w.position.set(E.sgn * J.gap, 6 + y - 110 * (1 - ss((t - 0.6) / 0.8)) - 90 * out, E.body ? -3 : 0); w.children[0].rotation.y = J.spin * E.sgn;
+        if (g > 0 && g < 0.97) spray(E.sgn * J.gap, 6 + y + RW, 0, E.sgn, 3); });
+      numbers(g > 0 ? 1 : 0, live); if (J.cams !== 1){ J.cams = 1; J.root.visible = false; api.cam([0, 0.03, 1], 240, [0, -12, 0], 900); }
+    } else {
+      if (J.cams < 2){ J.cams = 2; J.wheels.forEach(w => w.visible = false); J.eyes.forEach(E => { E.shape(1e6); E.body.rotation.z = E.line.rotation.z = E.plus.rotation.z = 0; E.line.visible = false; }); fade(0); J.root.visible = true; numbers(1); msg('الفريم جاي ياخد عدسته'); api.cam([0.34, 0.42, 0.84], 235, [0, 2, -6], 1400); }
+      const f = ss((t - T.leave) / (T.frame - T.leave)), s = clamp((t - T.frame) / (T.seat - T.frame), 0, 1), push = s < 1 ? 1 - Math.pow(1 - s, 3) : 1;
+      J.root.position.set(0, -95 * (1 - f), -10 * (1 - f));
+      J.eyes.forEach(E => { const wait = V3.set(E.rest.p.x, E.rest.p.y, E.rest.p.z + 34), a = home(E).clone(); wait.set(E.rest.p.x, E.rest.p.y, E.rest.p.z + 34); a.lerp(wait, f).lerp(E.rest.p, push); E.piv.position.copy(a); E.piv.quaternion.slerpQuaternions(Q.identity(), E.rest.q, f); });
+      if (t >= T.seat && J.cams < 3){ J.cams = 3; J.flash = now; J.eyes.forEach(E => { E.body.visible = false; E.real.forEach(m => m.visible = true); E.ghost.visible = true; }); numbers(2); msg('تك! ركبت في الفريم'); api.cam([0.78, 0.5, 0.56], 222, [4, 2, -14], 1500); try{ navigator.vibrate?.(25); }catch(e){} }
+      if (t >= T.end){ toDone(); el.querySelector('[data-v=spin]').classList.toggle('on', api.spin(true)); }
+    }
+    stepDust(dt); return true;
+  }
+  function open(){ if (on) return close(); api.ensureFrame(); on = true; loadFace(); document.body.classList.add('ljon'); if (!build()){ close(); return; } toBlank(); }
+  function close(){ if (!on) return; on = false; stage = 'off'; api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); drop(); document.body.classList.remove('ljon'); api.restore(); api.poke(); }
+  function rebuilt(){ if (!on) return; if (face && J) J.g.remove(face); J = null; const was = stage; scene.children.filter(o => o.userData.lj).forEach(o => scene.remove(o)); if (!build()) return close(); was === 'done' ? toDone() : toBlank(was === 'blank'); }   // a new Rx / index / frame → same stage, new numbers
+  controls.addEventListener('start', () => { if (on){ api.hold(); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); } });   // a finger on the model always wins over the camera move
+  el.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { const v = b.dataset.v;
+    if (v === 'ghost'){ J.showGhost = J.showGhost === false; b.classList.toggle('on', J.showGhost); J.eyes.forEach(E => E.ghost.visible = J.showGhost); }
+    else if (v === 'spin') b.classList.toggle('on', api.spin());
+    else { api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); const B = stage === 'blank', F = v === 'front'; api.cam({ front:[0, B ? 0 : 0.03, 1], side:[1, 0.06, 0.02], top:[0, 1, 0.24] }[v], B ? (F ? CAM : 330) : 215, B ? [0, -4, F ? -14 : -62] : [0, 0, F ? -10 : -40], 650); } api.poke(); }));
+  $('ljGo').addEventListener('click', go); $('ljX').addEventListener('click', close);
+  return { el, open, close, tick, rebuilt, get on(){ return on; }, seek(s){ if (stage !== 'run') go(); t0 = performance.now() - s * 1000; } };
+}

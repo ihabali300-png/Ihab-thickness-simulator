@@ -121,3 +121,7 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - v140 (Claude, 1 Jan 2027): look controls. `frameClear` (0 glass … 100 solid, null = auto) + `frameFinish` (auto/g/m) + `frameDepth`; `resetLook()` on every
   new photo, colour or session. Auto glassiness = `classify().see`, from how much page light passes the rim. Auto finish does NOT read the photo:
   glint share did not separate frames in the shop photos and there is no labelled matte sample yet.
+- v141 (Claude, 2 Jan 2027): lens journey (`ai/lens-journey.js`, button `#ljBtn`). Round blanks before a see-through head (`assets/face.glb`, MakeHuman CC0,
+  `tools/face_ghost.py`) → edging → mounting; the blank uses the same surfaces as the lens (`eye.lab.rel`), so all thicknesses are computed. Minus/plano blanks
+  take the smallest stock diameter 65–85 mm that covers the shape, plus blanks are cut to size. `journey.rebuilt()` runs after every rebuild, so Rx / index /
+  design changes update it live. Checked in a desktop browser (0, +4, −6, −10; plastic, metal, half-rim, rimless); not on a real phone yet.
