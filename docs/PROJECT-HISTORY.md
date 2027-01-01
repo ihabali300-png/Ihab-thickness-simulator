@@ -112,3 +112,5 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 ## v117 (24 Dec 2026) — camera button dead on a friend's S24 Ultra
 - Cause: the manifest declares CAMERA, so `ACTION_IMAGE_CAPTURE` throws SecurityException until the user grants it. Only the smart camera (getUserMedia) asked for it; every `<input capture>` button (tablet, Rx, temple, card) failed on phones that had never used the smart camera.
 - Fix: page-side guard asks for the permission before any `<input capture>` opens (works with the installed APK); MainActivity asks natively and catches SecurityException (new APK).
+
+- v138 (Claude, 1 Jan 2027): frame colour. `ai/frame-colors.js` holds the material library (~350), patterns drawn in the shader, `classify()` (reads rim pixels vs the page; used by tablet, mat, card and plain photo paths) and the tap eyedropper. Checked on 6 shop/mat photos; see-through vs solid is a guess the user can flip. Not checked on a real phone or on tablet-page photos.
