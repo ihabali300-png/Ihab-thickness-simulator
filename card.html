@@ -383,13 +383,39 @@ function folderLink(){ const a = document.createElement('a'); a.href = DRIVE_FOL
 
 /* ---- Google Sheet through the owner's Apps Script web app (works outside Claude) ---- */
 const API = 'https://script.google.com/macros/s/AKfycbyIh908F6WWFNy6TtwRHDuvVGy5oRUvIZr2bUjM1h-RkbzJ6oLZmS9b3FLQ3Pc-_s7h/exec';
-const TOKEN = 'ihab-tbk-2500';
+const KEYK = 'ihab-card-key';   // the password lives in the sheet (tab Key) and on this device only, never in the code
 const QKEY = 'ihab-card-pending';   // records waiting for internet
+const getKey = () => { try{ return localStorage.getItem(KEYK) || ''; }catch(e){ return ''; } };
+let memKey = getKey(), keyWait = null;
+function askKey(wrong){
+  if (keyWait) return keyWait;
+  keyWait = new Promise(done => {
+    const w = document.createElement('div');
+    w.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.75);display:flex;align-items:flex-end;justify-content:center;padding:16px';
+    w.innerHTML = '<form style="background:#16202b;color:#fff;border-radius:16px;padding:16px;width:100%;max-width:420px;margin-bottom:24px;direction:rtl">'
+      + '<div style="font-weight:700;margin-bottom:8px">' + (wrong ? '⚠️ كلمة السر غلط، جرّب تاني' : '🔒 اكتب كلمة سر الشيت (مرة واحدة)') + '</div>'
+      + '<input type="password" autocomplete="off" style="width:100%;box-sizing:border-box;padding:14px;border-radius:10px;border:0;font-size:18px;direction:ltr">'
+      + '<div style="display:flex;gap:8px;margin-top:10px"><button type="submit" style="flex:2;padding:14px;border:0;border-radius:10px;background:#2ecc71;font-weight:700">حفظ</button>'
+      + '<button type="button" style="flex:1;padding:14px;border:0;border-radius:10px">بعدين</button></div></form>';
+    const end = v => { w.remove(); keyWait = null; done(v); };
+    w.querySelector('form').addEventListener('submit', e => { e.preventDefault(); const v = w.querySelector('input').value.trim(); if (v) end(v); });
+    w.querySelector('button[type=button]').addEventListener('click', () => end(''));
+    document.body.appendChild(w); w.querySelector('input').focus();
+  });
+  return keyWait;
+}
 async function api(action, extra = {}){
-  const r = await fetch(API, { method:'POST', body:JSON.stringify({ token:TOKEN, action, ...extra }), redirect:'follow' });
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'error');
-  return j;
+  for (let wrong = false; ; wrong = true){
+    if (!memKey) memKey = await askKey(wrong);
+    if (!memKey) throw new Error('unauthorized');
+    const sent = memKey;
+    const r = await fetch(API, { method:'POST', body:JSON.stringify({ token:sent, action, ...extra }), redirect:'follow' });
+    const j = await r.json();
+    if (j.error === 'unauthorized'){ if (memKey === sent) memKey = ''; continue; }
+    if (!j.ok) throw new Error(j.error || 'error');
+    try{ localStorage.setItem(KEYK, sent); }catch(e){}
+    return j;
+  }
 }
 const pad = n => String(n).padStart(2, '0');
 function stamp(d = new Date()){ return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
@@ -434,7 +460,7 @@ $('saveBtn').addEventListener('click', async () => {
     const up = links.length ? ` • ${links.length === 1 ? 'مرفق واحد اترفع' : links.length + ' مرفقات اترفعوا'} على Drive ✔` : '';
     setStatus(n > 1 ? `✅ اتحفظ في الشيت (ومعاه ${n - 1} كانوا مستنيين النت)${up}` : `✅ اتحفظ في الشيت${up}`);
     if (links.length) folderLink();
-  } catch(e){ console.error(e); setStatus('📴 مفيش نت — اتحفظ على الموبايل وهيترفع للشيت لوحده أول ما النت يرجع', true); }
+  } catch(e){ console.error(e); setStatus(e.message === 'unauthorized' ? '🔒 اتحفظ على الموبايل، وهيترفع بعد ما تكتب كلمة سر الشيت' : '📴 مفيش نت — اتحفظ على الموبايل وهيترفع للشيت لوحده أول ما النت يرجع', true); }
   finally{ btn.disabled = false; }
 });
 addEventListener('online', () => flushQ().then(n => n && setStatus(`✅ اترفع ${n} سجل كانوا مستنيين النت`)).catch(() => {}));
