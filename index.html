@@ -491,6 +491,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* =====================================================================
    1) STATE
@@ -563,6 +565,15 @@ studioLight(new THREE.HemisphereLight(0xe8f0ff, 0x30343a, 0.55));
 const key = studioLight(new THREE.DirectionalLight(0xffffff, 2.2)); key.position.set(140, 180, 220);
 const fill = studioLight(new THREE.DirectionalLight(0xdfe8ff, 0.9)); fill.position.set(-180, 60, 120);
 const rimL = studioLight(new THREE.DirectionalLight(0xffffff, 0.8)); rimL.position.set(0, 100, -250);
+/* Blender studio (tools/blender_assets.py): softbox reflections on the frame and lenses. Until it loads (or if it
+   fails) the RoomEnvironment above stays. */
+new RGBELoader().load('assets/studio.hdr', t => {
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = pmrem.fromEquirectangular(t).texture; t.dispose();
+  key.intensity = 1.6; fill.intensity = 0.6;
+}, undefined, () => {});
+const HW = {};   // hinge barrel + nose pad geometry from Blender; the simple shapes are used until it loads
+new GLTFLoader().load('assets/hardware.glb', g => { g.scene.traverse(o => { if (o.isMesh) HW[o.name] = o.geometry; }); needsRebuild = true; }, undefined, () => {});
 
 const arLights = [];
 [[ 70, 45, 120], [-90, -30, 140]].forEach(p => {
@@ -1307,7 +1318,8 @@ function buildFrameHardware(root, eyes){
     if (one){ plasticTemple(root, new THREE.Vector3(h.x - s * (e.shell.ep ? 1.7 : 1.4), h.y, h.z - e.shell.D0 * (e.shell.ep ? 0.3 : 0.45)), s, e.shell.ep ? e.shell.ep.top - e.shell.ep.bot : 3.8); continue; }
     const start = new THREE.Vector3(h.x + s * (plastic ? 1.0 : 1.6), h.y, h.z - (plastic ? 3.5 : 4.5));
     addTube(root, [h, new THREE.Vector3(h.x + s * 0.9, h.y, h.z - 1.4), start], plastic ? 1.6 : 0.85, frameMat, 16, 12);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(plastic ? 1.0 : 0.85, plastic ? 1.0 : 0.85, plastic ? 5 : 3.6, 16), hingeMat);
+    const barrel = new THREE.Mesh(HW.hinge ? HW.hinge.clone().scale(plastic ? 1.0 : 0.85, (plastic ? 5 : 3.6) / 4, plastic ? 1.0 : 0.85)
+      : new THREE.CylinderGeometry(plastic ? 1.0 : 0.85, plastic ? 1.0 : 0.85, plastic ? 5 : 3.6, 16), hingeMat);
     barrel.position.copy(start); root.add(barrel);
 
     const off = (dy, dz) => new THREE.Vector3(start.x, start.y + dy, start.z + dz);
@@ -1323,8 +1335,9 @@ function buildFrameHardware(root, eyes){
       // Pad sits behind the nasal rim at mid / upper-mid lens height, angled to rest on the nose
       const pad = new THREE.Vector3(p.x + n * 2.6, p.y - 2.5, p.z - 6.5);
       addTube(root, [p, new THREE.Vector3(p.x + n * 1.2, p.y - 0.4, p.z - 2.8), pad.clone().add(new THREE.Vector3(-n * 0.3, 1.6, 0.9))], 0.4, hingeMat, 16, 8);
-      const padMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), padMat);
-      padMesh.scale.set(1.4, 4.2, 0.8); padMesh.position.copy(pad);
+      const padMesh = new THREE.Mesh(HW.pad ? HW.pad.clone() : new THREE.SphereGeometry(1, 18, 12).scale(1.4, 4.2, 0.8), padMat);
+      if (HW.padcore) padMesh.add(new THREE.Mesh(HW.padcore.clone(), hingeMat));
+      padMesh.position.copy(pad);
       padMesh.rotation.set(0.15, n * 0.65, -n * 0.25);
       root.add(padMesh);
     }
@@ -4404,7 +4417,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 135;
+const APP_V = 136;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
