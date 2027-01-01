@@ -375,7 +375,7 @@ $('qrPhoto').addEventListener('change', async e => {
 });
 $('editCancel').addEventListener('click', () => { resetForm(); setStatus('اتلغى التعديل'); });
 // ريست: zero every measurement (keeps code / order so you can fix a mistake quickly)
-$('resetBtn').addEventListener('click', () => { resetForm(); setStatus('↺ كل الخانات اتمسحت'); });
+$('resetBtn').addEventListener('click', () => { zeroMeasures(); setStatus('↺ المقاسات اتصفرت'); });
 
 function setStatus(msg, err = false){ const s = $('status'); s.textContent = msg; s.classList.toggle('err', err); }
 const DRIVE_FOLDER = 'https://drive.google.com/drive/search?q=' + encodeURIComponent('title:"IHAB Fitting Attachments"');
