@@ -86,8 +86,18 @@ def nose_pad():                    # oval silicone pad 4.6 × 9.4 × 1.5 mm, nar
     v, f = lathe([(0, 0.35), (1.0, 0.4), (0.95, 0.75), (0.55, 0.95), (0, 1.0)], 24)   # metal insert on the arm side
     obj('padcore', [(x, -z * 1.7 + 1.6, y) for x, y, z in v], f)
 
+def mount():                       # rimless drill mount, faces +Z: washer, domed screw head, slot (radius 1.4)
+    prof = [(0, -0.05), (1.4, 0.0), (1.4, 0.22), (1.2, 0.34), (0.98, 0.36), (0.98, 0.72), (0.82, 0.92), (0.45, 1.02), (0.0, 1.05)]
+    v, f = lathe(prof, 28)
+    o = obj('mount', [(x, -z, y) for x, y, z in v], f, smooth=False)
+    slot = obj('slot', [(x, y, z) for z in (0.75, 1.4) for x, y in ((-1.1, -0.13), (1.1, -0.13), (1.1, 0.13), (-1.1, 0.13))],
+               [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], False)
+    md = o.modifiers.new('s', 'BOOLEAN'); md.object = slot; md.operation = 'DIFFERENCE'
+    bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier='s')
+    bpy.data.objects.remove(slot)
+
 def hardware():
-    reset(); hinge(); nose_pad()
+    reset(); hinge(); nose_pad(); mount()
     for o in bpy.context.scene.collection.objects:
         bpy.context.view_layer.objects.active = o; o.select_set(True)
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
@@ -95,4 +105,6 @@ def hardware():
         bpy.ops.object.mode_set(mode='OBJECT'); o.select_set(False)
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'hardware.glb'), export_format='GLB', export_materials='NONE', export_yup=True)
 
-studio(); hardware()
+import sys
+if 'hardware' not in sys.argv: studio()
+hardware()
