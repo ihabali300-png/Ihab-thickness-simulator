@@ -114,3 +114,7 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - Fix: page-side guard asks for the permission before any `<input capture>` opens (works with the installed APK); MainActivity asks natively and catches SecurityException (new APK).
 
 - v138 (Claude, 1 Jan 2027): frame colour. `ai/frame-colors.js` holds the material library (~350), patterns drawn in the shader, `classify()` (reads rim pixels vs the page; used by tablet, mat, card and plain photo paths) and the tap eyedropper. Checked on 6 shop/mat photos; see-through vs solid is a guess the user can flip. Not checked on a real phone or on tablet-page photos.
+- v139 (Claude, 1 Jan 2027): see-through acetate. Shader in `patchMaterial` multiplies the page behind by the tint per wall (uBg/uFill/uDens),
+  tuned against a Blender Cycles render of the app's own mesh (IOR 1.49 + absorption). Clear photo colour = share of the page light that passes.
+  Darkness slider (`frameDepth`, reset on each photo) and light stage (`setStage`, opaque clear colour so additive lens glints do not hide the page).
+  Checked on one tablet photo and 3 mat photos in a desktop browser; not on a real phone.

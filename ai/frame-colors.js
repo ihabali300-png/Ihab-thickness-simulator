@@ -47,14 +47,14 @@ export const EXTRA = {
 };
 
 /* ---- patterns drawn in the material itself (no textures, works on every frame shape); units are mm ---- */
-export const uniforms = { uPat:{ value:0 }, uC2:{ value:null }, uH:{ value:40 } };
+export const uniforms = { uPat:{ value:0 }, uC2:{ value:null }, uH:{ value:40 }, uClear:{ value:0 }, uDens:{ value:1 }, uFrost:{ value:0 }, uBg:{ value:0.76 }, uFill:{ value:0.42 } };
 export function patchMaterial(mat, THREE){
   uniforms.uC2.value = new THREE.Color();
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vObj; uniform int uPat; uniform vec3 uC2; uniform float uH;
+varying vec3 vObj; uniform int uPat; uniform vec3 uC2; uniform float uH; uniform float uClear; uniform float uDens; uniform float uFrost; uniform float uBg; uniform float uFill;
 float fcH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float fcN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(fcH(i), fcH(i + vec3(1,0,0)), f.x), mix(fcH(i + vec3(0,1,0)), fcH(i + vec3(1,1,0)), f.x), f.y),
@@ -68,6 +68,27 @@ if (uPat > 0){
   else if (uPat == 4) t = 1.0 - smoothstep(-1.2, 1.2, vObj.y - uH * 0.12);
   else if (uPat == 5) t = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(vObj.y * 2.1 + vObj.z * 1.3 + fcN(vObj * vec3(0.06, 0.4, 0.4)) * 7.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, uC2, t);
+}`)
+    // see-through acetate: what is behind is really seen through it, tinted by the depth the light crosses; edges look deeper, highlights stay sharp on top.
+    // uBg = brightness of the page behind, so the tint multiplies it per channel (plain alpha can only grey it out)
+    .replace('#include <opaque_fragment>', `vec3 fT = vec3(1.0), fLit = vec3(1.0);
+if (uClear > 0.5){
+  vec3 fV = normalize(vViewPosition); float fNV = clamp(abs(dot(normal, fV)), 0.0, 1.0);
+  float fPath = 0.5 * mix(0.88, 4.6, pow(1.0 - fNV, 2.6));   // each of the two walls takes half
+  fT = pow(pow(max(diffuseColor.rgb, vec3(0.004)), vec3(0.4545)), vec3(uDens * fPath));
+  #ifdef USE_ENVMAP
+    vec3 fDir = inverseTransformDirection(refract(-fV, normal, 1.0 / 1.49), viewMatrix);
+    vec3 fE = textureCubeUV(envMap, fDir, mix(0.15, 0.8, uFrost)).rgb; fLit = vec3(mix(1.0, clamp(0.72 + 0.4 * dot(fE, vec3(0.33)), 0.72, 1.25), 1.0 - uFrost * 0.7));
+  #endif
+  outgoingLight = max(outgoingLight - totalDiffuse, vec3(0.0));
+  float fH = dot(outgoingLight, vec3(0.33)); outgoingLight *= mix(smoothstep(0.1, 0.55, fH), 0.5, max(uFrost, uFill * 0.9));   // matched to a Blender acetate render: crisp highlights, no grey veil
+}
+#include <opaque_fragment>`)
+    .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+if (uClear > 0.5){
+  vec3 fS = gl_FragColor.rgb; float fA = clamp(max(1.0 - min(fT.r, min(fT.g, fT.b)), 0.06 + uFrost * 0.45), 0.0, 1.0); fA = mix(fA, 1.0, uFill);   // dark stage: the body keeps some light of its own
+  vec3 fC = max(uBg * fLit * (fT - (1.0 - fA)), vec3(0.0)); float fSm = max(fS.r, max(fS.g, fS.b));
+  float fO = 1.0 - (1.0 - fA) * (1.0 - clamp(fSm, 0.0, 1.0)); gl_FragColor = vec4((fC + fS) / max(fO, 0.02), fO);
 }`);
   };
   mat.needsUpdate = true;
@@ -112,8 +133,8 @@ export function classify(ring, back, metal){
   }
   // see-through tinted acetate: light overall, yet uneven (the page shows through it in places)
   if (!metal){ const l = apart.map(lum).sort((a, b) => a - b), at = t => l[Math.floor((l.length - 1) * t)] / Math.max(1, lum(wb(bg)));
-    if (at(0.5) > 0.42 && at(0.8) - at(0.2) > 0.22){ const s = apart.slice().sort((a, b) => lum(a) - lum(b)), c = median(s.slice(0, Math.ceil(s.length * 0.65))), y = lum(c);   // the fuller tint, not the washed-out parts
-      return { clear:true, rgb:c.map(v => Math.round(Math.max(0, Math.min(255, y + (v - y) * 1.25)))), c2:null }; } }
+    if (at(0.5) > 0.42 && at(0.8) - at(0.2) > 0.22){ const s = apart.slice().sort((a, b) => lum(a) - lum(b)), c = median(s.slice(Math.floor(s.length * 0.3), Math.ceil(s.length * 0.95))), w = wb(bg);   // the body: no dark edges, no glare
+      return { clear:true, rgb:c.map((v, k) => Math.round(Math.min(250, 245 * v / Math.max(60, w[k])))), c2:null }; } }   // how much of the page's light passes, so a dim photo does not darken the frame
   const px = noGlare(apart), P = px.map(lab);
   const sorted = P.map((p, i) => i).sort((a, b) => P[a][0] - P[b][0]);
   let C = [0.15, 0.5, 0.85].map(t => P[sorted[Math.floor(sorted.length * t)]]), G;
