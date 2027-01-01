@@ -118,3 +118,6 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
   tuned against a Blender Cycles render of the app's own mesh (IOR 1.49 + absorption). Clear photo colour = share of the page light that passes.
   Darkness slider (`frameDepth`, reset on each photo) and light stage (`setStage`, opaque clear colour so additive lens glints do not hide the page).
   Checked on one tablet photo and 3 mat photos in a desktop browser; not on a real phone.
+- v140 (Claude, 1 Jan 2027): look controls. `frameClear` (0 glass … 100 solid, null = auto) + `frameFinish` (auto/g/m) + `frameDepth`; `resetLook()` on every
+  new photo, colour or session. Auto glassiness = `classify().see`, from how much page light passes the rim. Auto finish does NOT read the photo:
+  glint share did not separate frames in the shop photos and there is no labelled matte sample yet.

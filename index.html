@@ -232,6 +232,9 @@
            flex-wrap:wrap; background:rgba(0,0,0,.25); border-radius:10px; box-shadow:inset 0 1px 3px rgba(0,0,0,.6); }
   .sw-row .lb{ font-size:11px; color:#bef264; width:72px; white-space:nowrap; flex:none; }
   .sw{ width:26px; height:26px; border-radius:50%; cursor:pointer; border:1px solid #ffffff40; padding:0; flex:none; }
+  .lkt{ margin:12px 2px 2px; font-size:13px; font-weight:700; color:var(--lime); direction:rtl; text-align:right; }
+  .lk{ display:flex; align-items:center; gap:8px; font-size:13px; direction:rtl; } .lk input{ flex:1; min-width:0; direction:rtl; accent-color:#a3e635; height:38px; touch-action:pan-y; } .lk > span{ min-width:36px; text-align:center; }
+  .lkf{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:4px; direction:rtl; } .lkf .sh-edit.on{ background:var(--lime); color:#0b1a0f; }
   .sw.gloss{ background-image:radial-gradient(circle at 32% 28%, rgba(255,255,255,.85) 0 12%, rgba(255,255,255,0) 45%); }
   .sw.clear{ background-image:radial-gradient(circle at 32% 28%, rgba(255,255,255,.9) 0 12%, rgba(255,255,255,0) 45%),
              repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 3px, transparent 3px 6px); }
@@ -652,8 +655,11 @@ const familyOf = f => f === 'plastic' ? 'plastic' : 'metal';
 const DEFAULT_SWATCH = { plastic:'pl_black_g', metal:'mt_gold_g', halfrim:'mt_gray_m', rimless:'mt_silver_g' };
 let customTint = null;   // sunglasses: light let through, 7 rows top → bottom, from the tablet photo
 let lightStage = false;   // 💡 light table behind the frame: a see-through frame shows its real colour on it
-function setStage(on){ lightStage = on; document.body.classList.toggle('lightstage', on); COLORS.uniforms.uBg.value = on ? 0.86 : 0.76; COLORS.uniforms.uFill.value = on ? 0 : 0.42; arMat.uniforms.uStrength.value = state.ar === 'none' ? 0 : on ? 0.13 : 0.4;
+function setStage(on){ lightStage = on; document.body.classList.toggle('lightstage', on); COLORS.uniforms.uBg.value = on ? 0.86 : 0.76; applyMaterials();
   renderer.setClearColor(on ? 0xdde2e7 : 0x000000, on ? 1 : 0); poke(); }   // solid page: the lens reflections add light instead of hiding it
+let frameClear = null;   // 0 clear glass … 100 solid; null = auto (read from the photo, or the library colour's own)
+let frameFinish = 'auto';   // 'auto' (the colour's own) | 'g' glossy | 'm' matte
+const resetLook = () => { frameDepth = 0; frameClear = null; frameFinish = 'auto'; };
 let frameDepth = 0;   // −100 lighter … +100 darker, on top of the chosen colour
 let photoSw = null;   // the frame's own colour, read from the tablet photo
 function findSwatch(id){
@@ -674,22 +680,27 @@ function swatchFromPhoto(type, rgb, lum){
   if (sat > 0.25 && rgb[0] > rgb[2]) return findSwatch(L > 0.4 ? (rgb[1] / rgb[0] > 0.76 ? 'mt_gold_g' : 'mt_rose_g') : 'mt_brown_g');
   return findSwatch(L < 0.22 ? 'mt_black_g' : L < 0.6 ? 'mt_gray_g' : 'mt_silver_g');
 }
+const CLEAR_AUTO = 40, ownClear = sw => sw && (sw.finish === 'c' || sw.finish === 'f') ? sw.see ?? CLEAR_AUTO : 100;
 function applyMaterials(){
   const metalLike = state.frame !== 'plastic';
   let sw = findSwatch(state.swatch);
   if (!sw || familyOf(state.frame) !== (sw.id.startsWith('pl') ? 'plastic' : 'metal')){ state.swatch = DEFAULT_SWATCH[state.frame]; sw = findSwatch(state.swatch); }
-  const matte = sw.finish === 'm' || sw.finish === 'f', clear = sw.finish === 'c' || sw.finish === 'f', brushed = sw.finish === 'b';
+  const matte = frameFinish === 'auto' ? sw.finish === 'm' || sw.finish === 'f' : frameFinish === 'm', brushed = sw.finish === 'b' && frameFinish === 'auto';
+  const see = metalLike ? 100 : frameClear ?? ownClear(sw), clear = see < 100;
+  const solid = Math.max(0, (see - CLEAR_AUTO) / (100 - CLEAR_AUTO)), thin = Math.min(1, see / CLEAR_AUTO), mix = (a, b) => a + (b - a) * solid;
   COLORS.uniforms.uPat.value = sw.pat || 0; COLORS.uniforms.uH.value = state.B; if (sw.c2) COLORS.uniforms.uC2.value.set(sw.c2);
   frameMat.color.set(sw.hex);
   frameMat.metalness = metalLike ? 1.0 : 0.0;
-  frameMat.roughness = metalLike ? (matte ? 0.55 : brushed ? 0.36 : 0.16) : (matte ? 0.72 : clear ? 0.07 : 0.24);
+  frameMat.roughness = metalLike ? (matte ? 0.55 : brushed ? 0.36 : 0.16) : (matte ? 0.72 : mix(0.07, 0.24));
   frameMat.clearcoat = metalLike || matte ? 0.0 : 1.0;
-  frameMat.clearcoatRoughness = metalLike || clear ? 0.05 : 0.14;
-  frameMat.envMapIntensity = metalLike || clear ? 1.0 : 0.72;   // solid plastic: a calmer shine
+  frameMat.clearcoatRoughness = metalLike ? 0.05 : mix(0.05, 0.14);
+  frameMat.envMapIntensity = metalLike ? 1.0 : mix(1, 0.72);   // solid plastic: a calmer shine
   frameMat.transparent = clear;
   frameMat.opacity = 1.0;
   const U = COLORS.uniforms, d = frameDepth / 100;   // 🌗 lighter ↔ darker, set by hand
-  U.uClear.value = clear ? 1 : 0; U.uFrost.value = sw.finish === 'f' ? 1 : 0; U.uDens.value = Math.pow(3, d);
+  U.uClear.value = clear ? 1 : 0; U.uFrost.value = matte ? 1 : 0; U.uDens.value = Math.pow(3, d) * (0.3 + 0.7 * thin); U.uGlass.value = 1 - thin;
+  const gain = ownClear(sw) < 100 ? 0.62 : 1; U.uGain.value = gain; if (!clear) frameMat.color.multiplyScalar(gain);   // a see-through colour made solid keeps its depth instead of turning chalky
+  U.uFill.value = lightStage ? 0 : 0.42 * thin; U.uSolid.value = solid; U.uShade.value = d;
   if (!clear && d){ const t = d < 0 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000); frameMat.color.lerp(t, Math.abs(d) * (d < 0 ? 0.35 : 0.75)); }
   frameMat.depthWrite = true;
   frameMat.needsUpdate = true;
@@ -2855,7 +2866,7 @@ let matRim = null, matRimFor = null, matXf = null;   // matXf: photo px → mat 
 function autoColor(cv, P){
   if (state.frame === 'rimless' || !cv || !P || P.length < 12) return;
   try{ const px = COLORS.sampleAround(cv, P), f = familyOf(state.frame), c = px && COLORS.classify(px.ring, px.back, f === 'metal'); if (!c) return;
-    frameDepth = 0; photoSw = COLORS.photoSwatch(c, f === 'metal', PALETTES[f]); state.swatch = photoSw.id; delete swTab[f]; renderSwatches(); applyMaterials();
+    resetLook(); photoSw = COLORS.photoSwatch(c, f === 'metal', PALETTES[f]); state.swatch = photoSw.id; delete swTab[f]; renderSwatches(); applyMaterials();
   }catch(e){ console.warn('frame colour', e); }
 }
 function applyLensOutline(img, cv, P, sMM, dblMM, msgNoMM, opts = {}){
@@ -3354,7 +3365,7 @@ async function runTabletMeasure(file, opts = {}){
     const type = keep ? opts.force : seen, was = state.frame, picked = framePicked; lastForce = opts.force || null;
     if (type !== was){ state.frame = type; state.depth = FRAME_DEPTHS[type]; if (familyOf(type) !== familyOf(was)) state.swatch = DEFAULT_SWATCH[type]; }
     framePicked = false; state.bridgeDH = 0; state.bridgeDY = 0;
-    customBridge = null; photoSw = null; frameDepth = 0; let wire = 0;
+    customBridge = null; photoSw = null; resetLook(); let wire = 0;
     const fr = type === 'rimless' ? null : res.front, solid = type === 'plastic' && fr && fr.w > 1.2;
     if (fr){
       const sw = swatchFromPhoto(type, fr.rgb, fr.lum); if (sw){ if (/_photo$/.test(sw.id)) photoSw = sw; state.swatch = sw.id; delete swTab[familyOf(type)]; }
@@ -3511,20 +3522,23 @@ function renderSwatches(){
   box.querySelectorAll('.sw-tab').forEach(b => b.addEventListener('click', () => {
     const i = +b.dataset.tab; swTab[fam] = swTab[fam] === i ? -1 : i; renderSwatches();   // tap again to close
   }));
-  box.querySelectorAll('.sw').forEach(b => b.addEventListener('click', () => { state.swatch = b.dataset.sw; renderSwatches(); applyMaterials(); }));
+  box.querySelectorAll('.sw').forEach(b => b.addEventListener('click', () => { resetLook(); state.swatch = b.dataset.sw; renderSwatches(); applyMaterials(); }));
   box.insertAdjacentHTML('beforeend', `<div style="text-align:center;margin-top:6px"><button type="button" class="sh-edit" id="pickColor">🎯 خد اللون من الصورة بلمسة</button><input type="file" accept="image/*" id="pickFile" hidden></div>`);
   const pick = async file => { const c = file && await COLORS.eyedropper(file); if (!c) return;
-    const f = familyOf(state.frame); frameDepth = 0; photoSw = COLORS.photoSwatch(c, f === 'metal', PALETTES[f]); state.swatch = photoSw.id; delete swTab[f]; renderSwatches(); applyMaterials(); };
+    const f = familyOf(state.frame); resetLook(); photoSw = COLORS.photoSwatch(c, f === 'metal', PALETTES[f]); state.swatch = photoSw.id; delete swTab[f]; renderSwatches(); applyMaterials(); };
   $('pickColor').addEventListener('click', () => lastShot ? pick(lastShot) : $('pickFile').click());
-  if (photoSw && photoSw.id === state.swatch){   // wrong see-through guess → one tap flips it
-    $('pickColor').insertAdjacentHTML('afterend', ` <button type="button" class="sh-edit" id="flipClear">🔁 ${photoSw.finish === 'c' ? 'خليه سادة' : 'خليه شفاف'}</button>`);
-    $('flipClear').addEventListener('click', () => { photoSw.finish = photoSw.finish === 'c' ? 'g' : 'c'; photoSw.name = photoSw.name.replace(' (شفاف)', '').replace('من الصورة', 'من الصورة' + (photoSw.finish === 'c' ? ' (شفاف)' : '')); renderSwatches(); applyMaterials(); });
-  }
-  box.insertAdjacentHTML('beforeend', `<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;direction:rtl"><span>أفتح</span><input type="range" id="frameDepth" min="-100" max="100" step="5" value="${frameDepth}" style="flex:1;direction:rtl;accent-color:#a3e635;height:34px" aria-label="درجة غمقان لون الفريم"><span>أغمق</span><button type="button" class="sh-edit" id="depth0">الأصلي</button></label>
-    <div style="text-align:center;margin-top:6px"><button type="button" class="sh-edit" id="stageBtn">${lightStage ? '🌙 خلفية غامقة' : '💡 خلفية فاتحة زي التابلت'}</button></div>`);
+  // look controls: darkness, see-through (plastic only), finish; each colour or photo starts at its own look
+  const plastic = state.frame === 'plastic', cur = findSwatch(state.swatch), row = (id, l, r, min, max, v, label) => `<div class="lk"><span>${l}</span><input type="range" id="${id}" min="${min}" max="${max}" step="5" value="${v}" aria-label="${label}"><span>${r}</span><button type="button" class="sh-edit" data-z="${id}">أوتو</button></div>`;
+  box.insertAdjacentHTML('beforeend', `<div class="lkt">🌗 درجة اللون</div>${row('frameDepth', 'أفتح', 'أغمق', -100, 100, frameDepth, 'درجة غمقان لون الفريم')}
+    ${plastic ? `<div class="lkt">💧 الزجاجية</div>${row('frameClear', 'زجاجي', 'سادة', 0, 100, frameClear ?? ownClear(cur), 'درجة زجاجية الفريم')}` : ''}
+    <div class="lkt">✨ الفينش</div><div class="lkf">${[['auto', 'أوتو'], ['g', 'لامع'], ['m', 'مات']].map(([k, t]) => `<button type="button" class="sh-edit ${frameFinish === k ? 'on' : ''}" data-fin="${k}" aria-pressed="${frameFinish === k}">${t}</button>`).join('')}</div>
+    <div style="text-align:center;margin-top:10px"><button type="button" class="sh-edit" id="stageBtn">${lightStage ? '🌙 خلفية غامقة' : '💡 خلفية فاتحة زي التابلت'}</button></div>`);
+  const look = () => { applyMaterials(); poke(); };
   $('stageBtn').addEventListener('click', () => { setStage(!lightStage); $('stageBtn').textContent = lightStage ? '🌙 خلفية غامقة' : '💡 خلفية فاتحة زي التابلت'; });
-  $('frameDepth').addEventListener('input', e => { frameDepth = +e.target.value; if (Math.abs(frameDepth) < 8) frameDepth = 0; applyMaterials(); poke(); });
-  $('depth0').addEventListener('click', () => { frameDepth = 0; $('frameDepth').value = 0; applyMaterials(); poke(); });
+  $('frameDepth').addEventListener('input', e => { frameDepth = +e.target.value; if (Math.abs(frameDepth) < 8) frameDepth = 0; look(); });
+  $('frameClear')?.addEventListener('input', e => { frameClear = +e.target.value; look(); });
+  box.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { if (b.dataset.z === 'frameDepth') $('frameDepth').value = frameDepth = 0; else { frameClear = null; $('frameClear').value = ownClear(cur); } look(); }));
+  box.querySelectorAll('[data-fin]').forEach(b => b.addEventListener('click', () => { frameFinish = b.dataset.fin; box.querySelectorAll('[data-fin]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); look(); }));
   $('pickFile').addEventListener('change', e => pick(e.target.files[0]));
   const s = findSwatch(state.swatch); $('swName').textContent = s ? s.name.trim() : '';
 }
@@ -3661,7 +3675,7 @@ document.querySelectorAll('.rst').forEach(b => b.addEventListener('click', () =>
 }));
 
 // New session
-$('newBtn').addEventListener('click', () => { framePicked = false;
+$('newBtn').addEventListener('click', () => { framePicked = false; resetLook();
   shTab = null;
   setTimeout(() => { try{ setAtt('B', false); setAtt('D', false); markReview(false); }catch(e){} }, 0);
   state = structuredClone(DEFAULTS);
@@ -4470,7 +4484,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 139;
+const APP_V = 140;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

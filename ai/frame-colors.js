@@ -47,14 +47,14 @@ export const EXTRA = {
 };
 
 /* ---- patterns drawn in the material itself (no textures, works on every frame shape); units are mm ---- */
-export const uniforms = { uPat:{ value:0 }, uC2:{ value:null }, uH:{ value:40 }, uClear:{ value:0 }, uDens:{ value:1 }, uFrost:{ value:0 }, uBg:{ value:0.76 }, uFill:{ value:0.42 } };
+export const uniforms = { uPat:{ value:0 }, uC2:{ value:null }, uH:{ value:40 }, uClear:{ value:0 }, uDens:{ value:1 }, uFrost:{ value:0 }, uBg:{ value:0.76 }, uFill:{ value:0.42 }, uSolid:{ value:0 }, uShade:{ value:0 }, uGlass:{ value:0 }, uGain:{ value:1 } };
 export function patchMaterial(mat, THREE){
   uniforms.uC2.value = new THREE.Color();
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vObj; uniform int uPat; uniform vec3 uC2; uniform float uH; uniform float uClear; uniform float uDens; uniform float uFrost; uniform float uBg; uniform float uFill;
+varying vec3 vObj; uniform int uPat; uniform vec3 uC2; uniform float uH; uniform float uClear; uniform float uDens; uniform float uFrost; uniform float uBg; uniform float uFill; uniform float uSolid; uniform float uShade; uniform float uGlass; uniform float uGain;
 float fcH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float fcN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(fcH(i), fcH(i + vec3(1,0,0)), f.x), mix(fcH(i + vec3(0,1,0)), fcH(i + vec3(1,1,0)), f.x), f.y),
@@ -71,24 +71,32 @@ if (uPat > 0){
 }`)
     // see-through acetate: what is behind is really seen through it, tinted by the depth the light crosses; edges look deeper, highlights stay sharp on top.
     // uBg = brightness of the page behind, so the tint multiplies it per channel (plain alpha can only grey it out)
-    .replace('#include <opaque_fragment>', `vec3 fT = vec3(1.0), fLit = vec3(1.0);
+    .replace('#include <opaque_fragment>', `vec3 fT = vec3(1.0), fLit = vec3(1.0), fFull = outgoingLight;   // fFull = the same frame as a solid one (uSolid blends towards it)
 if (uClear > 0.5){
   vec3 fV = normalize(vViewPosition); float fNV = clamp(abs(dot(normal, fV)), 0.0, 1.0);
-  float fPath = 0.5 * mix(0.88, 4.6, pow(1.0 - fNV, 2.6));   // each of the two walls takes half
+  float fPath = 0.5 * mix(0.88, 4.6 + 6.0 * uGlass, pow(1.0 - fNV, 2.6 - 0.9 * uGlass));   // each of the two walls takes half
   fT = pow(pow(max(diffuseColor.rgb, vec3(0.004)), vec3(0.4545)), vec3(uDens * fPath));
   #ifdef USE_ENVMAP
     vec3 fDir = inverseTransformDirection(refract(-fV, normal, 1.0 / 1.49), viewMatrix);
     vec3 fE = textureCubeUV(envMap, fDir, mix(0.15, 0.8, uFrost)).rgb; fLit = vec3(mix(1.0, clamp(0.72 + 0.4 * dot(fE, vec3(0.33)), 0.72, 1.25), 1.0 - uFrost * 0.7));
   #endif
   outgoingLight = max(outgoingLight - totalDiffuse, vec3(0.0));
-  float fH = dot(outgoingLight, vec3(0.33)); outgoingLight *= mix(smoothstep(0.1, 0.55, fH), 0.5, max(uFrost, uFill * 0.9));   // matched to a Blender acetate render: crisp highlights, no grey veil
+  float fH = dot(outgoingLight, vec3(0.33)); outgoingLight *= mix(smoothstep(0.1 - 0.06 * uGlass, 0.55 - 0.25 * uGlass, fH) * (1.0 + 0.6 * uGlass), 0.5, max(uFrost, uFill * 0.9));   // matched to a Blender acetate render: crisp highlights, no grey veil
 }
 #include <opaque_fragment>`)
     .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
 if (uClear > 0.5){
   vec3 fS = gl_FragColor.rgb; float fA = clamp(max(1.0 - min(fT.r, min(fT.g, fT.b)), 0.06 + uFrost * 0.45), 0.0, 1.0); fA = mix(fA, 1.0, uFill);   // dark stage: the body keeps some light of its own
   vec3 fC = max(uBg * fLit * (fT - (1.0 - fA)), vec3(0.0)); float fSm = max(fS.r, max(fS.g, fS.b));
-  float fO = 1.0 - (1.0 - fA) * (1.0 - clamp(fSm, 0.0, 1.0)); gl_FragColor = vec4((fC + fS) / max(fO, 0.02), fO);
+  float fO = 1.0 - (1.0 - fA) * (1.0 - clamp(fSm, 0.0, 1.0)); vec3 fRgb = (fC + fS) / max(fO, 0.02);
+  if (uSolid > 0.0){
+    vec3 fP = uShade > 0.0 ? fFull * (1.0 - 0.75 * uShade) : mix(fFull, vec3(0.9), -0.35 * uShade); fP *= uGain;
+    #ifdef TONE_MAPPING
+      fP = toneMapping(fP);
+    #endif
+    float fO2 = mix(fO, 1.0, uSolid); fRgb = mix(fRgb * fO, linearToOutputTexel(vec4(fP, 1.0)).rgb, uSolid) / max(fO2, 0.02); fO = fO2;
+  }
+  gl_FragColor = vec4(fRgb, fO);
 }`);
   };
   mat.needsUpdate = true;
@@ -119,6 +127,15 @@ const noGlare = px => { const s = px.slice().sort((a, b) => lum(a) - lum(b)); re
 
 /* Pure part (testable): ring = rim pixels, back = what is seen through the lenses (the page behind). */
 export function classify(ring, back, metal){
+  const r = classifyColor(ring, back, metal); if (!r?.clear) return r;
+  // how glassy: the more of the page's light passes the rim, the closer to clear glass (0) — little light = almost solid (100)
+  const T = lum(median(ring)) / Math.max(1, lum(median(back))), at = [[0.45, 62], [0.62, 42], [0.8, 38], [0.95, 15]];
+  let k = 0; while (k < at.length - 2 && T > at[k + 1][0]) k++;
+  const [a, b] = [at[k], at[k + 1]], t = Math.max(0, Math.min(1, (T - a[0]) / (b[0] - a[0])));
+  r.see = Math.round((a[1] + (b[1] - a[1]) * t) / 5) * 5;
+  return r;
+}
+function classifyColor(ring, back, metal){
   if (ring.length < 40 || back.length < 40) return null;
   const bg = median(back), bgL = lab(bg);
   let gain = [1, 1, 1];
@@ -159,7 +176,7 @@ export function classify(ring, back, metal){
 /* swatch for the "from the photo" tab: exact colour first, then the closest library colours */
 export function photoSwatch(res, metal, rows){
   const fam = metal ? 'mt' : 'pl', h = hex(res.rgb), near = nearest(rows, res.rgb, res.clear);
-  const sw = { id:`${fam}_photo`, hex:h, finish:res.clear ? 'c' : 'g', pat:res.c2 ? 1 : 0, c2:res.c2 ? hex(res.c2) : undefined,
+  const sw = { id:`${fam}_photo`, hex:h, finish:res.clear ? 'c' : 'g', pat:res.c2 ? 1 : 0, c2:res.c2 ? hex(res.c2) : undefined, see:res.see,
     name:`لون الفريم من الصورة${res.clear ? ' (شفاف)' : res.c2 ? ' (هافانا)' : ''}${near[0] ? ' — أقرب: ' + near[0].name.trim() : ''}` };
   sw.near = [sw, ...near];
   return sw;
