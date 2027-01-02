@@ -125,3 +125,7 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
   `tools/face_ghost.py`) → edging → mounting; the blank uses the same surfaces as the lens (`eye.lab.rel`), so all thicknesses are computed. Minus/plano blanks
   take the smallest stock diameter 65–85 mm that covers the shape, plus blanks are cut to size. `journey.rebuilt()` runs after every rebuild, so Rx / index /
   design changes update it live. Checked in a desktop browser (0, +4, −6, −10; plastic, metal, half-rim, rimless); not on a real phone yet.
+- v142 (Claude, 2 Jan 2027): lens journey gets its own 👓 frame toggle (next to 🟠 blank); cards and captions flow instead of fixed offsets (they overlapped on Ihab's phone).
+  Closing line names the client's tier (design → tier map `TIER`) and what it took off against a standard 1.50 spheric in the same frame: `thickOf()` builds the lens
+  again without drawing it, split into design and material. Index has an auto mode (`state.indexAuto`, `autoIndex()`, store guide 2 / 4 / 6 D, drilled and half-rim ≥ 1.60).
+  Language button `#langBtn` (localStorage `ihabLang`): stage, tiles and journey only. Known: in this model FreeForm is not thinner than Double Aspheric.

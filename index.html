@@ -43,6 +43,7 @@
     border:none; border-radius:9px; padding:7px 16px; cursor:pointer; box-shadow:0 0 12px #a3e63588;
   }
   .hb{ display:flex; gap:6px; align-items:center; }
+  #langBtn{ background:none; color:var(--lime); border:1px solid var(--lime); border-radius:9px; min-width:34px; height:34px; padding:0 6px; font-size:13px; font-weight:800; cursor:pointer; line-height:1; }
   #updBtn{ position:relative; background:none; color:var(--lime); border:1px solid var(--lime); border-radius:9px; width:36px; height:34px; font-size:18px; font-weight:800; cursor:pointer; line-height:1; }
   #updBtn.spin{ animation:updspin .8s linear infinite; }
   @keyframes updspin{ to{ transform:rotate(360deg); } }
@@ -237,14 +238,16 @@
   .lkf{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:4px; direction:rtl; } .lkf .sh-edit.on{ background:var(--lime); color:#0b1a0f; }
   /* lens journey */
   #ljBtn{ position:absolute; right:8px; top:24%; z-index:6; display:flex; flex-direction:column; align-items:center; gap:2px; background:#0b1a0fe0; color:var(--lime); border:1px solid var(--lime); border-radius:12px; padding:8px 7px; min-width:52px; font-size:11.5px; font-weight:800; cursor:pointer; } #ljBtn span{ font-size:20px; line-height:1.1; }
-  #lj{ display:none; position:absolute; inset:0; pointer-events:none; z-index:8; direction:rtl; } body.ljon #lj{ display:block; } body.ljon #ljBtn, body.ljon #hud, body.ljon #legend, body.ljon .views, body.ljon #hint, body.ljon #splitLock, body.ljon #fsBtn{ display:none !important; }
-  .ljc{ position:absolute; top:8px; left:8px; right:8px; display:grid; grid-template-columns:1fr auto 1fr auto 1fr; align-items:center; gap:4px; } .ljc i{ font-style:normal; color:#a3e63599; font-size:11px; }
+  #lj{ display:none; position:absolute; inset:0; pointer-events:none; z-index:8; } body.ljon #lj{ display:block; } body.ljon #ljBtn, body.ljon #hud, body.ljon #legend, body.ljon .views, body.ljon #hint, body.ljon #splitLock, body.ljon #fsBtn{ display:none !important; }
+  .ljt{ position:absolute; top:8px; left:8px; right:8px; display:flex; flex-direction:column; gap:7px; } .ljd{ position:absolute; bottom:8px; left:10px; right:10px; display:flex; flex-direction:column; gap:8px; }
+  .ljc{ line-height:1.45; display:grid; grid-template-columns:1fr auto 1fr auto 1fr; align-items:center; gap:4px; } .ljc i{ font-style:normal; color:#a3e63599; font-size:11px; }
   .ljc > div{ background:#050f08d9; border:1px solid #a3e63540; border-radius:11px; padding:6px 4px; text-align:center; color:#d9f99d; transition:border-color .3s, background .3s; } .ljc > div.on{ border-color:var(--lime); background:#173a22ee; } .ljc small{ display:block; font-size:11.5px; } .ljc b{ display:block; font-size:19px; color:var(--lime); font-variant-numeric:tabular-nums; }
-  .lji{ position:absolute; top:72px; left:8px; right:8px; display:flex; flex-wrap:wrap; justify-content:center; gap:4px 10px; color:#d9f99d; font-size:12px; text-shadow:0 1px 3px #000; } .lji b{ color:var(--lime); font-variant-numeric:tabular-nums; } body.lightstage .lji{ color:#14301c; text-shadow:none; } body.lightstage .lji b{ color:#14532d; }
-  .ljv{ display:none; position:absolute; bottom:62px; left:10px; right:10px; gap:6px; justify-content:center; pointer-events:auto; } #lj[data-stage=done] .ljv, #lj[data-stage=blank] .ljv{ display:flex; } #lj[data-stage=blank] [data-v=ghost]{ display:none; } .ljv button{ flex:1; max-width:92px; min-height:38px; background:#0b1a0fd9; color:var(--lime); border:1px solid #a3e63580; border-radius:10px; font-size:12.5px; font-weight:700; padding:0 4px; white-space:nowrap; cursor:pointer; } .ljv button.on{ background:#1f4a2b; border-color:var(--lime); }
-  #lj[data-stage=done] .ljm, #lj[data-stage=blank] .ljm{ bottom:106px; }
-  .ljm{ position:absolute; left:12px; right:12px; bottom:62px; text-align:center; color:#ecfccb; font-size:13.5px; font-weight:700; line-height:1.6; text-shadow:0 1px 4px #000; } body.lightstage .ljm{ color:#14301c; text-shadow:0 1px 3px #fff; } .ljm button{ pointer-events:auto; background:none; border:none; border-bottom:1px solid; color:var(--lime); font:inherit; padding:0 2px; cursor:pointer; }
-  .ljb{ position:absolute; bottom:8px; left:10px; right:10px; display:flex; gap:8px; pointer-events:auto; } .ljb button{ min-height:46px; border-radius:12px; font-weight:800; font-size:16px; cursor:pointer; border:1px solid var(--lime); } #ljGo{ flex:1; background:var(--lime); color:#0b1a0f; } #ljGo:disabled{ opacity:.45; } #ljX{ width:52px; background:#0b1a0fe0; color:var(--lime); }
+  .lji{ line-height:1.4; display:flex; flex-wrap:wrap; justify-content:center; gap:4px 10px; color:#d9f99d; font-size:12px; text-shadow:0 1px 3px #000; } .lji b{ color:var(--lime); font-variant-numeric:tabular-nums; } body.lightstage .lji{ color:#14301c; text-shadow:none; } body.lightstage .lji b{ color:#14532d; }
+  .ljv{ display:none; gap:5px; justify-content:center; pointer-events:auto; } #lj[data-stage=done] .ljv, #lj[data-stage=blank] .ljv{ display:flex; } #lj[data-stage=blank] [data-v=ghost], #lj[data-stage=blank] [data-v=frame]{ display:none; } .ljv button{ flex:1; max-width:92px; min-width:0; min-height:44px; line-height:1.25; background:#0b1a0fd9; color:var(--lime); border:1px solid #a3e63580; border-radius:10px; font-size:12px; font-weight:700; padding:3px 2px; white-space:nowrap; cursor:pointer; } .ljv button.on{ background:#1f4a2b; border-color:var(--lime); }
+  .ljv i{ font-style:normal; display:block; font-size:14px; line-height:1.15; } .ljv [data-v=frame]:not(.on), .ljv [data-v=ghost]:not(.on){ opacity:.55; }
+  .ljm small{ display:block; font-size:12px; font-weight:600; opacity:.9; } .ljm b{ color:var(--lime); font-size:1.15em; } body.lightstage .ljm b{ color:#14532d; }
+  .ljm{ text-align:center; color:#ecfccb; font-size:13.5px; font-weight:700; line-height:1.6; text-shadow:0 1px 4px #000; } body.lightstage .ljm{ color:#14301c; text-shadow:0 1px 3px #fff; } .ljm button{ pointer-events:auto; background:none; border:none; border-bottom:1px solid; color:var(--lime); font:inherit; padding:0 2px; cursor:pointer; }
+  .ljb{ display:flex; gap:8px; pointer-events:auto; } .ljb button{ min-height:46px; border-radius:12px; font-weight:800; font-size:16px; cursor:pointer; border:1px solid var(--lime); } #ljGo{ flex:1; background:var(--lime); color:#0b1a0f; } #ljGo:disabled{ opacity:.45; } #ljX{ width:52px; background:#0b1a0fe0; color:var(--lime); }
   .sw.gloss{ background-image:radial-gradient(circle at 32% 28%, rgba(255,255,255,.85) 0 12%, rgba(255,255,255,0) 45%); }
   .sw.clear{ background-image:radial-gradient(circle at 32% 28%, rgba(255,255,255,.9) 0 12%, rgba(255,255,255,0) 45%),
              repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 3px, transparent 3px 6px); }
@@ -395,7 +398,7 @@
 <header>
   <h1>IHAB LensForm 3D</h1>
   <span class="hstat" id="hstat">العدسة مركّبة Flush مع الإطار ✓</span>
-  <span class="hb"><button id="updBtn" title="تحديث لآخر إصدار">⟳<i id="updDot">1</i></button><a id="cardBtn" href="card.html" title="كارت قياسات الفريم">🗂️ كارت</a><button id="newBtn" title="جلسة جديدة">📄 جديد</button></span>
+  <span class="hb"><button id="langBtn" title="لغة العرض للعميل" aria-label="لغة العرض للعميل">EN</button><button id="updBtn" title="تحديث لآخر إصدار">⟳<i id="updDot">1</i></button><a id="cardBtn" href="card.html" title="كارت قياسات الفريم">🗂️ كارت</a><button id="newBtn" title="جلسة جديدة">📄 جديد</button></span>
 </header>
 
 <div id="app">
@@ -517,7 +520,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const FRAME_COLORS = { plastic:'#1d1d1f', metal:'#c8a24a', halfrim:'#3a3f47', rimless:'#b8bec7' };
 const DEFAULTS = {
   R:{ sph:0, cyl:0, axis:0 }, L:{ sph:0, cyl:0, axis:0 },
-  index:1.50, frame:'plastic', swatch:'pl_black_g', shape:'rectangle',
+  index:1.50, indexAuto:true, frame:'plastic', swatch:'pl_black_g', shape:'rectangle',
   A:54, B:40, DBL:18, bridgeDH:0, bridgeDY:0, depth:3.5, design:'spheric',
   pd:60.0, pdR:30.0, pdL:30.0,
   wrap:0, panto:0, ar:'green', showFrame:true, showOC:true, showGC:true, ocMode:'center', ocManual:0
@@ -1407,7 +1410,14 @@ function validate(o){
     const arr = p.array; for (let i = 0; i < arr.length; i++) if (!isFinite(arr[i])) throw new Error('NaN in geometry');
   });
 }
+/* thickest point of the two lenses for another index / design with today's Rx and frame (nothing is drawn) */
+function thickOf(index, design){
+  const keep = state, mk = markerMeshes; markerMeshes = [];
+  try{ state = { ...keep, index, design, showFrame:false, showOC:false, showGC:false }; return Math.max(...['R', 'L'].map(k => { const e = buildEye(k); disposeTree(e.group); return Math.max(e.stats.tc, e.stats.eMax); })); }
+  finally{ state = keep; markerMeshes = mk; }
+}
 function rebuild(){
+  if (state.indexAuto) state.index = autoIndex();
   const t0 = performance.now();
   markerMeshes = [];
   const newRoot = new THREE.Group();
@@ -1439,7 +1449,7 @@ function rebuild(){
   hideErr();
   window.__rebuildMs = performance.now() - t0;
 }
-function requestRebuild(){ applyMaterials(); needsRebuild = true; if (typeof refreshTiles === 'function') try{ refreshTiles(); }catch(e){} }
+function requestRebuild(){ if (state.indexAuto) state.index = autoIndex(); applyMaterials(); needsRebuild = true; if (typeof refreshTiles === 'function') try{ refreshTiles(); }catch(e){} }
 
 /* =====================================================================
    8) CAMERA VIEWS (safe radius ≈ 215 mm)
@@ -1497,6 +1507,12 @@ const sgn = v => (v > 0 ? '+' : '') + v.toFixed(2);
 const mm = v => v.toFixed(1);
 const FRAME_DEPTHS = { plastic:3.5, metal:2.5, halfrim:3.0, rimless:3.0 };
 const INDEXES = [1.50, 1.56, 1.60, 1.67, 1.74];
+/* Auto index by the strongest meridian (store guide): up to 2.00 → 1.50, 4.00 → 1.60, 6.00 → 1.67, above → 1.74.
+   Rimless and half-rim need a strong material: never below 1.60. */
+function autoIndex(){
+  const p = Math.max(...['R', 'L'].flatMap(k => [Math.abs(state[k].sph), Math.abs(state[k].sph + state[k].cyl)])), i = p <= 2 ? 1.5 : p <= 4 ? 1.6 : p <= 6 ? 1.67 : 1.74;
+  return state.frame === 'rimless' || state.frame === 'halfrim' ? Math.max(1.6, i) : i;
+}
 const range = (a, b, st) => { const out = []; for (let v = a; v <= b + 1e-9; v += st) out.push(Math.round(v * 100) / 100); return out; };
 
 function fillSelect(sel, values, fmt){ sel.innerHTML = values.map(v => `<option value="${v.toFixed(2)}">${fmt(v)}</option>`).join(''); }
@@ -1551,7 +1567,8 @@ const refreshFH = () => {
 refreshers.push(refreshFH); refreshFH();
 makeBtns($('ocBtns'), [['center', 'GC · Geometric Center'], ['twothirds', 'FH · 2/3 Rule']],
   () => state.ocMode, v => { state.ocMode = v; syncUI(); });
-$('lensCtrls').prepend(makeCtrl($('lensCtrls'), 'معامل الانكسار|Index', INDEXES, v => v.toFixed(2), () => state.index, v => state.index = v));
+{ const row = makeCtrl($('lensCtrls'), 'معامل الانكسار|Index', [0, ...INDEXES], v => v ? v.toFixed(2) : 'أوتو', () => state.indexAuto ? 0 : state.index, v => { state.indexAuto = !v; if (v) state.index = v; });
+  $('lensCtrls').prepend(row); refreshers.push(() => { row.querySelector('option').textContent = `أوتو ${autoIndex().toFixed(2)}`; }); }
 makeBtns($('designBtns'), [['aspheric', 'Aspheric'], ['spheric', 'Spheric'], ['freeform', 'FreeForm'], ['double', 'Double Aspheric']],
   () => state.design, v => state.design = v);
 makeBtns($('frameBtns'), [['metal', 'Metal'], ['rimless', 'Rimless'], ['halfrim', 'Half-Rim'], ['plastic', 'Plastic']],
@@ -3625,7 +3642,8 @@ refreshers.push(refreshTiles);
 /* Make every English term / abbreviation in the UI bold and one-two sizes bigger (Arabic text untouched) */
 const EN_RE = /[A-Za-z][A-Za-z0-9\-\/&·↑+.]*(?:[ ]+[A-Za-z0-9\-\/&·↑+.]+)*/g;
 function emphasizeEnglish(root = document.body){
-  const skip = n => n.closest && n.closest('select,option,textarea,script,style,svg,.en,.en-t,.fh,#hud .v,canvas');
+  const en = document.body.classList.contains('en-ui');   // translated places keep their own text nodes
+  const skip = n => n.closest && n.closest((en ? '.hb,.tiles,.views,#hud,#legend,#ljBtn,' : '') + '#lj,select,option,textarea,script,style,svg,.en,.en-t,.fh,#hud .v,canvas');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: t => (!t.parentElement || skip(t.parentElement) || !/[A-Za-z]/.test(t.nodeValue)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
   });
@@ -4261,6 +4279,8 @@ function animate(now){
     wheel:new THREE.MeshStandardMaterial({ color:0xb58a4a, metalness:0.75, roughness:0.55, side:THREE.DoubleSide }), hub:hingeMat, hole:new THREE.MeshStandardMaterial({ color:0x15181b, roughness:0.9 }),
     dust:new THREE.PointsMaterial({ color:0xeaf6ff, size:1.5, transparent:true, opacity:0.75, depthWrite:false }) },
     api:{ load:(u, ok, no) => new GLTFLoader().load(u, ok, undefined, no), hold:() => { tween = null; },
+      zero:() => ['R', 'L'].every(k => !state[k].sph && !state[k].cyl),
+      compare:() => { const i = state.index, d = state.design, altIndex = Math.max(1.6, autoIndex()); return { index:i, design:d, std:thickOf(1.5, 'spheric'), mid:thickOf(i, 'spheric'), now:thickOf(i, d), alt:thickOf(altIndex, 'aspheric'), altIndex }; },
       spec:() => `${state.index.toFixed(2)} ${DESIGN_NAMES[state.design] || ''}`,
       spin:(v = !spinning) => { spinning = v; controls.autoRotate = v; controls.autoRotateSpeed = -3.5; return v; },
       root:() => root, eyes:() => lastEyes, poke:() => poke(),
@@ -4268,6 +4288,12 @@ function animate(now){
       ensureFrame:() => { wasHidden = !state.showFrame; if (wasHidden){ state.showFrame = true; syncUI(); rebuild(); } },
       restore:() => { if (wasHidden){ state.showFrame = false; syncUI(); requestRebuild(); } goView('iso'); } } });
   viewport.appendChild(journey.el); document.getElementById('ljBtn').addEventListener('click', () => journey.open()); window.__lj = journey; }
+/* 🌐 what the client sees (stage, tiles, lens journey) in Arabic or English; remembered. The setting lists below stay Arabic. */
+{ const D = [['البروز الخلفي الفعلي', 'Actual back protrusion'], ['اليمنى', 'Right'], ['اليسرى', 'Left'], ['المركز الهندسي للإطار', 'Geometric centre'], ['الهندسي', 'Geometric'], ['العميل', 'Client'], ['علوية', 'Top'], ['علوي', 'Top'], ['جانبية', 'Side'], ['جانبي', 'Side'], ['أمامية', 'Front'], ['أمامي', 'Front'], ['دوران', 'Rotate'], ['زاوية', 'View'], ['قبل القص', 'Before cut'], ['الروشتة', 'Rx'], ['العدسة', 'Lens'], ['الفريم', 'Frame'], ['الإطار', 'Frame'], ['كارت', 'Card'], ['جديد', 'New'], ['المركز', 'Centre'], ['مركز', 'Centre'], ['للإطار', ''], ['البصري', '']];
+  const btn = document.getElementById('langBtn'); let lang = 'ar'; try{ lang = localStorage.getItem('ihabLang') || 'ar'; }catch(e){}
+  const apply = () => { btn.textContent = lang === 'ar' ? 'EN' : 'ع'; document.body.classList.toggle('en-ui', lang === 'en'); journey.setLang(lang);
+    for (const q of ['.hb', '.tiles', '.views', '#hud', '#legend', '#ljBtn']) document.querySelectorAll(q).forEach(r => { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); while (w.nextNode()){ const n = w.currentNode; if (n.parentElement.closest('#langBtn, .v, .sm, #updDot')) continue; n.__ar ??= n.nodeValue; let v = n.__ar; if (lang === 'en') for (const [a, b] of D) v = v.replace(a, b); n.nodeValue = v; } }); poke(); };
+  btn.addEventListener('click', () => { lang = lang === 'ar' ? 'en' : 'ar'; try{ localStorage.setItem('ihabLang', lang); }catch(e){} apply(); }); apply(); }
 
 /* ---- Manual outline editor: drag 12 handles on the photo (fixes faint rimless edges / corners) ---- */
 let trHandles = [], trSharp = [], trView = null, trDrag = -1, trMode = 'auto', trRound = 0.12, trN = 32, trHi = null;
@@ -4517,7 +4543,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 141;
+const APP_V = 142;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
