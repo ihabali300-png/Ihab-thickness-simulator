@@ -633,6 +633,8 @@ const frameMat = new THREE.MeshPhysicalMaterial({ color:0x141414, roughness:0.32
 COLORS.patchMaterial(frameMat, THREE);
 const hingeMat = new THREE.MeshStandardMaterial({ color:0xb9bec6, metalness:1, roughness:0.25 });
 const tipMat   = new THREE.MeshPhysicalMaterial({ color:0x1b1b1d, roughness:0.45, clearcoat:0.6, side:THREE.DoubleSide });
+const clipMat  = new THREE.MeshPhysicalMaterial({ color:0xf4f8fa, roughness:0.08, clearcoat:1, clearcoatRoughness:0.05, transparent:true, opacity:0.42, envMapIntensity:1.5, depthWrite:false });   // rimless: the clear plugs behind the lens
+const slvMat   = new THREE.MeshPhysicalMaterial({ color:0x4a2a1a, roughness:0.16, clearcoat:1, clearcoatRoughness:0.06, transparent:true, opacity:0.9 });   // rimless: temple sleeve, tinted like the metal
 const padMat   = new THREE.MeshPhysicalMaterial({ color:0xf3f6f8, roughness:0.2, transparent:true, opacity:0.55, depthWrite:false });
 const nylonMat = new THREE.MeshStandardMaterial({ color:0xf2f2f2, roughness:0.4, transparent:true, opacity:0.8 });
 const lensMat  = new THREE.MeshPhysicalMaterial({
@@ -743,12 +745,15 @@ function applyMaterials(){
   U.uFill.value = lightStage ? 0 : 0.42 * thin; U.uSolid.value = solid; U.uShade.value = d;
   if (!clear && d){ const t = d < 0 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000); frameMat.color.lerp(t, Math.abs(d) * (d < 0 ? 0.35 : 0.75)); }
   frameMat.depthWrite = true;
+  slvMat.color.set(sw.hex).multiplyScalar(0.62); { const h = {}; slvMat.color.getHSL(h); if (h.s < 0.08) slvMat.color.setHSL(h.h, h.s, Math.min(h.l, 0.16)); }
   frameMat.needsUpdate = true;
   const arc = AR_COLORS[state.ar];
   lensMat.specularColor.set(0xffffff).lerp(new THREE.Color(arc), state.ar === 'none' ? 0 : 0.4);  // faint residual tint
   lensMat.specularIntensity = 0.38;
+  { const clear = state.frame === 'rimless';   // rimless: bar, plugs and temples are seen through the lens, a veil would bleach them, and the sheen only adds light instead of closing the lens
+    lensMat.opacity = clear ? 0.07 : 0.2; arMat.blending = clear ? THREE.CustomBlending : THREE.AdditiveBlending; arMat.blendSrc = THREE.OneFactor; arMat.blendDst = THREE.OneFactor; arMat.blendSrcAlpha = THREE.ZeroFactor; arMat.blendDstAlpha = THREE.OneFactor; }
   arMat.uniforms.uColor.value.set(arc);
-  arMat.uniforms.uStrength.value = state.ar === 'none' ? 0 : lightStage ? 0.13 : 0.4;
+  arMat.uniforms.uStrength.value = state.ar === 'none' ? 0 : lightStage ? 0.13 : 0.4; if (state.frame === 'rimless') arMat.uniforms.uStrength.value *= 0.55;
   arLights.forEach(l => { l.color.set(arc); l.intensity = state.ar === 'none' ? 0 : 0.35; });
 }
 
@@ -1182,20 +1187,25 @@ function buildEye(eye){
   const iBridge = type === 'plastic'
     ? argmax(p => sgnN * p.x - 1.2 * Math.abs(p.y - (photoBridge() ? (photoBridge().top + photoBridge().bot) / 2 * b : b - 8)))   // plastic: bridge ~8 mm below the top of the lens (or where the photo shows it)
     : argmax(p => sgnN * p.x - 0.6 * Math.abs(p.y - (type === 'rimless' ? 0.16 * b : (0.12 * b + 4.0))));
-  const iPad = argmax(p => sgnN * p.x - 0.6 * Math.abs(p.y - (type === 'rimless' ? 0.0 : 0.12 * b)));   // nasal side, below bridge on rimless
+  const iPad = argmax(p => sgnN * p.x - 0.6 * Math.abs(p.y - (type === 'rimless' ? 0.0 : type === 'halfrim' ? 0.24 * b : 0.12 * b)));   // nasal side, below bridge on rimless
 
   const mid = i => (zf[i] + zb[i]) / 2;
   const pts = fullRim || type === 'halfrim'
     ? {
         hinge: epHinge || P(C[iHinge], rimAt ? nIn + rimAt[iHinge] : nOut, iHinge, zf[iHinge] - Math.max(baseD, 2) * 0.5),
         bridge: P(C[iBridge], fullRim ? nIn + rimW * 0.6 : nOut * 0.6, iBridge, zf[iBridge] - 1.0),
-        pad: P(C[iPad], fullRim ? nIn + rimW * 0.5 : 0.1, iPad, (fullRim ? zf[iPad] - baseD * 0.6 : mid(iPad)))
+        pad: P(C[iPad], fullRim || rimBackZ[iPad] !== null ? nIn + rimW * 0.5 : 0.1, iPad, fullRim ? zf[iPad] - baseD * 0.6 : rimBackZ[iPad] !== null ? rimBackZ[iPad] + 0.5 : mid(iPad)),
+        padBack: new THREE.Vector3(C[iPad].x, C[iPad].y, Math.min(...C.map((p, i) => p.x * sgnN > 0 && Math.abs(p.y - C[iPad].y + 2) < 8 ? zb[i] : 99)))
       }
     : { hinge: P(C[iHinge], 0, iHinge, mid(iHinge)), bridge: P(C[iBridge], 0, iBridge, mid(iBridge)), pad: P(C[iPad], 0, iPad, mid(iPad)) };
 
   if (type !== 'plastic') pts.bridgeAt = y => { let i0 = -1; for (let i = 0; i < N; i++) if (C[i].x * sgnN > 0 && (i0 < 0 || Math.abs(C[i].y - y) < Math.abs(C[i0].y - y))) i0 = i; const on = fullRim || rimBackZ[i0] !== null; return P(C[i0], on ? nIn + rimW * 0.6 : 0, i0, zf[i0] - (type === 'rimless' ? -0.5 : on ? 1.0 : 0.6)); };   // where a photographed bridge wire meets this rim
+  // drilled mount at a height: the point where the bar crosses the lens edge, how the two surfaces lean there, and the lens between them
+  if (type === 'rimless') pts.rl = (y, dir) => { let xE = 0; for (let i = 0; i < N; i++){ const p = C[i], q = C[(i + 1) % N]; if ((p.y - y) * (q.y - y) <= 0 && p.y !== q.y){ const x = p.x + (q.x - p.x) * (y - p.y) / (q.y - p.y); if (x * dir > xE * dir) xE = x; } }
+    const xi = xE - dir * 7, xm = xE - dir * 4.57, lean = f => Math.asin((f(xE - dir * 1.5, y) - f(xi, y)) / Math.hypot(5.5, f(xE - dir * 1.5, y) - f(xi, y))); return { dir, x:xE, xm, y, z:zFront(xE - dir * 1.5, y) + Math.tan(lean(zFront)) * 1.5, lf:lean(zFront), zb:zBack(xm, y), lb:lean(zBack), th:zFront(xm, y) - zBack(xm, y), zFront, edgeB:zBack(xE, y) }; };
+  const rlHW = type === 'rimless' && !!HW.rl_end;
   // drilled mounts: a short arm lying on the lens front, ending in its screw
-  if (type === 'rimless' && state.showFrame && state.shape === 'custom' && customBridge && (customBridge.wire && customBridge.wire.length || customBridge.hinge)){
+  if (!rlHW && type === 'rimless' && state.showFrame && state.shape === 'custom' && customBridge && (customBridge.wire && customBridge.wire.length || customBridge.hinge)){
     const arm = (y, dir, r) => { let e = 0, bd = 9e9; for (let i = 0; i < N; i++) if (C[i].x * dir > 0 && Math.abs(C[i].y - y) < bd){ bd = Math.abs(C[i].y - y); e = i; } const at = (d) => { const x = C[e].x - dir * d, yy = C[e].y; return new THREE.Vector3(x, yy, zFront(x, yy) + r * 0.7); };
       addTube(group, [at(-0.4), at(1.6), at(3.6)], r * 0.9, frameMat, 12, 12); const s = new THREE.Mesh(new THREE.SphereGeometry(Math.min(1.15, r * 1.15), 20, 14), hingeMat); s.scale.set(1, 0.7, 1); s.rotation.x = Math.PI / 2; s.position.copy(at(3.8)); s.position.z += r * 0.3; group.add(s); };
     const w = customBridge.wire && customBridge.wire[0]; if (w) arm(w[w.length - 1][1] * b, sgnN, Math.max(0.6, Math.min(1.4, w[w.length - 1][2])));
@@ -1203,7 +1213,7 @@ function buildEye(eye){
   }
   // rimless drill mounts (the photo's own hardware replaces them when a photo was read): screw + washer on the front,
   // the same behind, and a metal lug over the edge to where the temple / bridge starts
-  if (type === 'rimless' && state.showFrame && !(state.shape === 'custom' && customBridge && (customBridge.wire && customBridge.wire.length || customBridge.hinge))){
+  if (!rlHW && type === 'rimless' && state.showFrame && !(state.shape === 'custom' && customBridge && (customBridge.wire && customBridge.wire.length || customBridge.hinge))){
     for (const [i, end] of [[iHinge, pts.hinge], [iBridge, pts.bridge]]){
       const x = C[i].x - Math.sign(C[i].x) * 2.6, y = C[i].y, zf_ = zFront(x, y), zb_ = zBack(x, y);
       for (const [z, back] of [[zf_, false], [zb_, true]]){
@@ -1359,9 +1369,46 @@ function buildPlasticFront(root, eyes, photo){
 /* =====================================================================
    6) ASSEMBLY: wrap, bridge, temples, pads
    ===================================================================== */
+/* One nose pad for metal, half-rim and rimless, opened as it is worn: about 20° from the front (tops closer together), 28° seen from above (wider towards the face), 12° in profile
+   (tops further back). s: side on screen, pc: the pad's centre, arm(top): the points of its arm down to the top of the clamp box. */
+function nosePad(root, s, pc, arm){
+  const rad = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0), L = new THREE.Vector3(-s * Math.sin(20 * rad), Math.cos(20 * rad), -Math.sin(12 * rad)).normalize(), n = new THREE.Vector3(-s * Math.cos(28 * rad), 0, -Math.sin(28 * rad)); n.addScaledVector(L, -n.dot(L)).normalize();   // L: the pad's long axis, n: its face, towards the nose and the face
+  const bx = pc.clone().addScaledVector(n, -2.75).addScaledVector(L, 0.5), q = new THREE.Matrix4().makeBasis(n, L, n.clone().cross(L));
+  const pd = new THREE.Mesh(HW.rl_pad, padMat), pl = new THREE.Mesh(HW.rl_plate, clipMat); for (const o of [pd, pl]){ o.quaternion.setFromRotationMatrix(q); o.position.copy(pc); root.add(o); } pd.renderOrder = 4;
+  const bn = new THREE.Vector3(n.x, 0, n.z).normalize(), side = bn.clone().cross(UP), g = new THREE.Group(); g.position.copy(bx); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(bn, UP, side)); root.add(g);
+  const sc = new THREE.Mesh(HW.rl_boxscrew, hingeMat); if (side.z > 0) sc.rotation.x = Math.PI; g.add(new THREE.Mesh(HW.rl_box, frameMat), sc);   // the clamp screw is reached from behind
+  const top = bx.clone().add(new THREE.Vector3(0, 1.2, 0)); addTube(root, [...arm(top), top, bx], 0.43, frameMat, 48, 12);
+}
+/* Rimless: the metal set of a real frame, each part measured on its own (tools/blender_assets.py → rimless). The bar lies on the lens front, two pins go through the lens
+   into a clear plug behind it; from the lens edge the end piece turns back to the hinge. Only the bridge is drawn here, because it changes with the DBL. */
+function ovalSweep(P, w, h, mat, capR = 0.7){   // an upright oval bar through the points, softly rounded ends
+  const cv = new THREE.CatmullRomCurve3(P, false, 'centripetal'), len = cv.getLength(), S = [], n = 20; for (let j = 0; j <= 6; j++) S.push(capR * (1 - Math.cos(j / 6 * Math.PI / 2))); for (let i = 1; i < 72; i++){ const d = capR + (len - 2 * capR) * i / 72; S.push(d); } for (let j = 6; j >= 0; j--) S.push(len - capR * (1 - Math.cos(j / 6 * Math.PI / 2)));
+  const pos = [], idx = [], up = new THREE.Vector3(0, 1, 0); S.forEach(d => { const u = Math.min(1, d / len), c = cv.getPointAt(u), t = cv.getTangentAt(u), sd = t.clone().cross(up).normalize(), v = sd.clone().cross(t).normalize(), e = Math.min(d, len - d), k = e < capR ? Math.sqrt(Math.max(0.001, 1 - (1 - e / capR) ** 2)) : 1; for (let i = 0; i < n; i++){ const a = i / n * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), q = c.clone().addScaledVector(sd, w / 2 * k * Math.sign(x) * Math.abs(x) ** 0.87).addScaledVector(v, h / 2 * k * Math.sign(y) * Math.abs(y) ** 0.87); pos.push(q.x, q.y, q.z); } });
+  for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < n; j++){ const a = i * n + j, b = i * n + (j + 1) % n; idx.push(a, a + n, b, b, a + n, b + n); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return new THREE.Mesh(g, mat);
+}
+function rimlessHardware(root, eyes, toW){
+  const hb = state.B / 2, ph = state.shape === 'custom' && customBridge || {}, cl = (v, a, b) => Math.max(a, Math.min(b, v)), wire = ph.wire && ph.wire[0];
+  const yN = cl(wire ? wire[wire.length - 1][1] : 0.36, 0.1, 0.62) * hb, rise = cl(wire ? (wire[0][1] - wire[wire.length - 1][1]) * hb * 0.6 : 0.7, 0.3, 2.6), yT = (ph.hinge && ph.hinge.r < 1.3 ? cl(ph.hinge.y, 0.05, 0.62) : 0.28) * hb;   // a thick reading there is the folded temple, not the end piece
+  const bar = {};
+  for (const k of ['R', 'L']){ const e = eyes[k], add = (par, geo, mat, x, y, z, ry = 0, sx = 1, sz = 1) => { const m = new THREE.Mesh(HW[geo], mat); m.position.set(x, y, z); m.rotation.y = ry; m.scale.set(sx, 1, sz); par.add(m); return m; };
+    for (const [y, dir] of [[yT, e.sgnT], [yN, e.sgnN]]){ const q = e.pts.rl(y, dir); if (!q.x) continue;
+      const cb = Math.cos(q.lb), sb = -dir * q.lb; for (const o of [-1.42, 1.42]) add(e.group, 'rl_pin', hingeMat, q.xm + o * cb, y, q.zFront(q.xm + o, y) + 0.1, 0, 1, q.th + 1.35);
+      const c = add(e.group, 'rl_clip', clipMat, q.xm, y, q.zb - 0.03, sb); c.renderOrder = 3;
+      if (dir === e.sgnT){ const en = add(e.group, 'rl_end', frameMat, q.x, y, q.z, -dir * q.lf, dir); add(en, 'rl_screw', hingeMat, 0, 0, 0); e.group.updateMatrixWorld(true);
+        const h = en.localToWorld(new THREE.Vector3(5.6, 0, -9.6)), t = new THREE.Group(); t.position.copy(h); t.scale.x = e.sgnT; t.rotation.y = -e.sgnT * 0.02; root.add(t); t.add(new THREE.Mesh(HW.rl_temple, frameMat)); const sl = new THREE.Mesh(HW.rl_sleeve, slvMat); t.add(sl); }
+      else bar[k] = [7.1, 5.4, 3.6, 1.8, 0.3].map(d => toW(e, new THREE.Vector3(q.x - dir * d, y, q.z - Math.tan(q.lf) * d + 0.76))).concat([toW(e, new THREE.Vector3(q.x + dir * 0.7, y, q.z + 0.85))]), bar[k].back = toW(e, new THREE.Vector3(q.x, y, q.edgeB)).z; } }
+  if (!bar.R || !bar.L) return;
+  const a = bar.R[5], b = bar.L[5], m = a.clone().add(b).multiplyScalar(0.5), hw = (b.x - a.x) / 2, arch = (t, z, y) => [-1, 1].map(s => new THREE.Vector3(m.x + s * hw * t, m.y + rise * y, m.z + z)), [r1, l1] = arch(0.72, 1.35, 0.45), [r2, l2] = arch(0.38, 2.5, 0.88);
+  root.add(ovalSweep([...bar.R, r1, r2, new THREE.Vector3(m.x, m.y + rise, m.z + 2.8), l2, l1, ...bar.L.slice(0, 6).reverse()], 1.42, 1.72, frameMat));
+  const D = hw * 2, zp = Math.min(m.z - 8.6, Math.min(bar.R.back, bar.L.back) - 3.2);   // the pads stay clear of a thick lens
+  for (const s of [-1, 1]){ const X = t => m.x + s * D * t;
+    nosePad(root, s, new THREE.Vector3(X(0.385), m.y - 9.2, zp - 0.9), top => [new THREE.Vector3(X(0.29), m.y + rise * 0.5 - 0.1, m.z + 1.9), new THREE.Vector3(X(0.325), m.y - 0.9, m.z + 0.7), new THREE.Vector3(X(0.36), m.y - 2.4, m.z - 1.9), new THREE.Vector3((X(0.40) + top.x) / 2, m.y - 4.6, (m.z + top.z) / 2 - 1.9)]); }
+}
 function buildFrameHardware(root, eyes){
   const type = state.frame, plastic = type === 'plastic';
   const toW = (e, v) => e.group.localToWorld(v.clone());
+  if (type === 'rimless' && HW.rl_end && eyes.R.pts.rl) return rimlessHardware(root, eyes, toW);
 
   // Bridge
   const bR = toW(eyes.R, eyes.R.pts.bridge), bL = toW(eyes.L, eyes.L.pts.bridge);
@@ -1408,7 +1455,10 @@ function buildFrameHardware(root, eyes){
       addTube(root, tip, 1.25, tipMat, 40, 12);
     }
 
-    if (!plastic){ // nose pads + pad arms
+    if (!plastic && HW.rl_pad && e.pts.padBack){ // nose pads: soldered behind the nasal rim, the arm loops back past the lens edge and down to the clamp
+      const p = toW(e, e.pts.pad), o = toW(eyes[k === 'R' ? 'L' : 'R'], eyes[k === 'R' ? 'L' : 'R'].pts.pad), mx = (p.x + o.x) / 2, sd = Math.sign(p.x - mx), D = Math.abs(p.x - o.x) + 1, back = Math.min(toW(e, e.pts.padBack).z, toW(eyes.R, eyes.R.pts.padBack).z, toW(eyes.L, eyes.L.pts.padBack).z), zp = Math.min(p.z - 6.2, back - 3.2), X = t => mx + sd * D * t;
+      nosePad(root, sd, new THREE.Vector3(X(0.385), p.y - 4.2, zp - 0.9), top => [p, new THREE.Vector3(p.x - sd * 0.7, p.y + 0.5, p.z - 1.6), new THREE.Vector3(p.x - sd * 0.9, p.y + 0.7, (p.z + top.z) / 2 - 0.4), new THREE.Vector3((p.x + top.x) / 2 - sd * 0.2, p.y - 0.2, top.z + 0.7)]);
+    } else if (!plastic){ // the same, before the parts file is loaded
       const p = toW(e, e.pts.pad), n = e.sgnN;
       // Pad sits behind the nasal rim at mid / upper-mid lens height, angled to rest on the nose
       const pad = new THREE.Vector3(p.x + n * 2.6, p.y - 2.5, p.z - 6.5);
@@ -3442,14 +3492,16 @@ async function runTabletMeasure(file, opts = {}){
       if (type !== 'plastic' && (fr.wire && fr.wire.length || fr.hinge)) customBridge = { dbl:res.dblOverA, wire:fr.wire, hinge:fr.hinge };
     } else if (type === 'rimless' && res.mount){   // the hardware as photographed: bridge, where the temples start, metal colour
       const m = res.mount; if (m.wire && m.wire.length || m.hinge) customBridge = { dbl:res.dblOverA, wire:m.wire, hinge:m.hinge };
-      if (m.lum && m.lum[1] > 0){ const sw = swatchFromPhoto('rimless', m.rgb, m.lum); if (sw){ state.swatch = sw.id; delete swTab[familyOf(type)]; } }
+      if (m.lum && m.lum[1] > 0 && !m.apart){ const sw = swatchFromPhoto('rimless', m.rgb, m.lum); if (sw){ state.swatch = sw.id; delete swTab[familyOf(type)]; } }
     }
-    state.A = snap(A_val, 0.5, 44, 62); state.B = snap(B_val, 0.5, 26, 50); state.DBL = snap(DBL_val, 0.5, 12, 24);
+    const loose = type === 'rimless' && res.mount && res.mount.apart; if (loose) customBridge = null;
+    state.A = snap(A_val, 0.5, 44, 62); state.B = snap(B_val, 0.5, 26, 50); if (!loose) state.DBL = snap(DBL_val, 0.5, 12, 24);   // two loose lenses say nothing about the bridge
     customPreview = res.preview;
     const rL = res.rightLens;
     lastPhoto = { tablet:file, A:typed ? opts.A : 0, img:{ cv:res.rectCv }, c:[rL.cx / res.rectCv.width, rL.cy / res.rectCv.height], q:0.99 };
     lastTrace = { cx:rL.cx, cy:rL.cy, hw:rL.wPx / 2, hh:rL.hPx / 2, mirror:false, flipY:false, rot:res.rot, cv:res.rectCv };
     let msg = `📱 تم ✓ ${{ rimless:'رملس', metal:'ميتل', plastic:'بلاستيك', halfrim:'نص إطار' }[type]} • A ${state.A} • B ${state.B} • DBL ${state.DBL} مم${typed ? '' : ' (قياس تلقائي)'} — ${(res.ms / 1000).toFixed(1)} ث`;
+    if (loose) msg += ' — العدسات لوحدها، راجع مقاس الكوبري من الدراع';
     if (res.weak) msg = '⚠️ الحافة مش واضحة كفاية — راجع الخط الأخضر على الصورة، ولو مش ماشي على العدسة صوّر تاني من فوق. ' + msg;
     else if (!typed && !res.scaleSeen) msg += ' — حواف الشاشة السودا مش باينة، راجع A من الذراع';
     if (!keep && picked && was !== type) msg += ' — غيّرت نوع الإطار حسب الصورة، ولو عاوز نوع تاني اختاره وهعيد الرسم لوحدي';
@@ -4598,7 +4650,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 146;
+const APP_V = 147;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
