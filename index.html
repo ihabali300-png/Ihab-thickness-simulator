@@ -243,17 +243,24 @@
   body.lab #labBtn{ color:var(--lime); border-color:var(--lime); } body.lab #labBtn i{ background:#3f7d22; border-color:var(--lime); } body.lab #labBtn i::after{ transform:translateX(-16px); background:var(--lime); }
   body:not(.lab) #ljBtn{ display:none !important; }
   #ljBtn{ position:absolute; right:8px; top:19%; z-index:6; display:flex; flex-direction:column; align-items:center; gap:2px; background:#0b1a0fe0; color:var(--lime); border:1px solid var(--lime); border-radius:12px; padding:8px 7px; min-width:52px; font-size:11.5px; font-weight:800; cursor:pointer; } #ljBtn span{ font-size:20px; line-height:1.1; }
-  #lj{ display:none; position:absolute; inset:0; pointer-events:none; z-index:8; } body.ljon #lj{ display:block; } body.ljon #ljBtn, body.ljon #hud, body.ljon #legend, body.ljon .views, body.ljon #hint, body.ljon #splitLock, body.ljon #fsBtn{ display:none !important; }
-  .ljt{ position:absolute; top:8px; left:8px; right:8px; display:flex; flex-direction:column; gap:7px; } .ljd{ position:absolute; bottom:8px; left:10px; right:10px; display:flex; flex-direction:column; gap:8px; }
+  #lj{ display:none; flex-direction:column; gap:8px; max-width:520px; margin:0 auto 12px; } body.ljon #lj{ display:flex; } body.ljon #ljBtn, body.ljon #hud, body.ljon #legend, body.ljon .views, body.ljon #hint, body.ljon #splitLock, body.ljon #fsBtn, body.ljon #viewMenu{ display:none !important; }
+  body.fs #viewport > #lj{ position:absolute; z-index:30; left:10px; right:10px; bottom:14px; margin:0 auto; } body.fs #viewport > #lj .ljm, body.fs #viewport > #lj .lji{ background:#06110ac0; border-radius:10px; padding:4px 10px; }
   .ljc{ line-height:1.45; display:grid; grid-template-columns:1fr auto 1fr auto 1fr; align-items:center; gap:4px; } .ljc i{ font-style:normal; color:#a3e63599; font-size:11px; }
-  .ljc > div{ background:#050f08d9; border:1px solid #a3e63540; border-radius:11px; padding:6px 4px; text-align:center; color:#d9f99d; transition:border-color .3s, background .3s; } .ljc > div.on{ border-color:var(--lime); background:#173a22ee; } .ljc small{ display:block; font-size:11.5px; } .ljc b{ display:block; font-size:19px; color:var(--lime); font-variant-numeric:tabular-nums; }
-  .lji{ line-height:1.4; display:flex; flex-wrap:wrap; justify-content:center; gap:4px 10px; color:#d9f99d; font-size:12px; text-shadow:0 1px 3px #000; } .lji b{ color:var(--lime); font-variant-numeric:tabular-nums; } body.lightstage .lji{ color:#14301c; text-shadow:none; } body.lightstage .lji b{ color:#14532d; }
-  .ljv{ display:none; gap:5px; justify-content:center; pointer-events:auto; } #lj[data-stage=done] .ljv, #lj[data-stage=blank] .ljv{ display:flex; } #lj[data-stage=blank] [data-v=ghost], #lj[data-stage=blank] [data-v=frame]{ display:none; } .ljv button{ flex:1; max-width:92px; min-width:0; min-height:44px; line-height:1.25; background:#0b1a0fd9; color:var(--lime); border:1px solid #a3e63580; border-radius:10px; font-size:12px; font-weight:700; padding:3px 2px; white-space:nowrap; cursor:pointer; } .ljv button.on{ background:#1f4a2b; border-color:var(--lime); }
-  .ljv i{ font-style:normal; display:block; font-size:14px; line-height:1.15; } .ljv [data-v=frame]:not(.on), .ljv [data-v=ghost]:not(.on){ opacity:.55; }
-  .ljm small{ display:block; font-size:12px; font-weight:600; opacity:.9; } .ljm b{ color:var(--lime); font-size:1.15em; } body.lightstage .ljm b{ color:#14532d; }
-  .ljm:not(:empty){ align-self:center; background:#06110aa8; border-radius:12px; padding:4px 12px 6px; } body.lightstage .ljm:not(:empty){ background:#ffffffb0; }
-  .ljm{ text-align:center; color:#ecfccb; font-size:13.5px; font-weight:700; line-height:1.6; text-shadow:0 1px 4px #000; } body.lightstage .ljm{ color:#14301c; text-shadow:0 1px 3px #fff; } .ljm button{ pointer-events:auto; background:none; border:none; border-bottom:1px solid; color:var(--lime); font:inherit; padding:0 2px; cursor:pointer; }
-  .ljb{ display:flex; gap:8px; pointer-events:auto; } .ljb button{ min-height:46px; border-radius:12px; font-weight:800; font-size:16px; cursor:pointer; border:1px solid var(--lime); } #ljGo{ flex:1; background:var(--lime); color:#0b1a0f; } #ljGo:disabled{ opacity:.45; } #ljX{ width:52px; background:#0b1a0fe0; color:var(--lime); }
+  .ljc > div{ background:#050f08d9; border:1px solid #a3e63540; border-radius:11px; padding:4px; text-align:center; color:#d9f99d; transition:border-color .3s, background .3s; } .ljc > div.on{ border-color:var(--lime); background:#173a22ee; } .ljc small{ display:block; font-size:11px; } .ljc b{ display:block; font-size:18px; line-height:1.3; color:var(--lime); font-variant-numeric:tabular-nums; }
+  .lji{ line-height:1.4; display:flex; flex-wrap:wrap; justify-content:center; gap:2px 12px; color:#b7cfa9; font-size:12px; } .lji b{ color:#d9f99d; font-variant-numeric:tabular-nums; } #lj[data-stage=run] .lji, #lj[data-stage=run] .ljm, #lj[data-stage=run] .ljv{ visibility:hidden; }
+  .ljv{ display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:6px; } #lj[data-stage=blank] [data-v=ghost], #lj[data-stage=blank] [data-v=frame]{ display:none; } .ljv button{ display:flex; align-items:center; justify-content:center; gap:5px; min-width:0; min-height:40px; background:none; color:#d9f99d; border:1px solid #a3e63540; border-radius:10px; font-size:12.5px; font-weight:700; padding:2px 4px; white-space:nowrap; cursor:pointer; } .ljv button.on{ background:#1f4a2b; border-color:#a3e63599; color:var(--lime); }
+  .ljv i{ font-style:normal; font-size:14px; } .ljv [data-v=frame]:not(.on), .ljv [data-v=ghost]:not(.on){ opacity:.55; }
+  .ljm{ text-align:center; text-wrap:balance; color:#ecfccb; font-size:14px; font-weight:700; line-height:1.65; } .ljm small{ display:block; font-size:13px; font-weight:700; opacity:.92; } .ljm b{ color:var(--lime); font-size:1.15em; } .ljm button{ background:none; border:none; border-bottom:1px solid; color:var(--lime); font:inherit; padding:0 2px; cursor:pointer; }
+  .ljb{ display:flex; gap:8px; } .ljb button{ min-height:46px; border-radius:12px; font-weight:800; font-size:16px; cursor:pointer; border:1px solid var(--lime); } #ljGo{ flex:1; background:var(--lime); color:#0b1a0f; } #ljGo:disabled{ color:#ecfccb; font-size:14px; background:linear-gradient(to left, #2f6b2a var(--p, 0%), #12261a var(--p, 0%)); } #lj[dir=ltr] #ljGo:disabled{ background:linear-gradient(to right, #2f6b2a var(--p, 0%), #12261a var(--p, 0%)); } #ljX{ width:52px; background:none; color:var(--lime); }
+  body.fs #viewport > #lj .lji{ display:none; } body.fs #splitLock{ display:none !important; }
+  body.lab.fs:not(.ljon) .views{ left:58px !important; right:8px !important; width:auto !important; flex-wrap:nowrap; justify-content:space-between; } body.lab.fs #fsBtn{ left:8px !important; right:auto !important; bottom:8px !important; width:40px !important; height:36px !important; }
+  /* lens type: 3 flags → the types of that country (experimental mode; the stable app keeps the design buttons) */
+  #types{ display:none; } body.lab #types{ display:block; } body.lab .dsg{ display:none; }
+  .flags{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px; direction:ltr; } .flags button, .kinds button{ background:#050f08; color:#ecfccb; border:1px solid #a3e63533; border-radius:12px; cursor:pointer; font-weight:800; } .flags button{ display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px; font-size:13px; padding:4px; } .flags svg{ width:27px; height:18px; border-radius:3px; flex:none; } .flags button.on{ border-color:var(--lime); background:#173a22; }
+  .kinds{ display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; margin-bottom:12px; direction:ltr; } .kinds:empty{ display:none; } .kinds button{ min-height:48px; font-size:14px; padding:4px 2px; line-height:1.3; } .kinds small{ display:block; font-size:11px; font-weight:600; opacity:.75; } .kinds button.on{ background:var(--lime); color:#0b1a0f; border-color:var(--lime); }
+  /* one view button instead of a row of angles (experimental mode) */
+  #viewBtn{ display:none; } body.lab #viewBtn{ display:block; } body.lab .views [data-view], body.lab #legend{ display:none !important; }
+  #viewMenu{ position:absolute; z-index:9; right:8px; display:grid; grid-template-columns:1fr 1fr; gap:6px; width:216px; padding:10px; background:#07140df2; border:1px solid #a3e63566; border-radius:14px; box-shadow:0 10px 30px #000a; } #viewMenu[hidden]{ display:none; } #viewMenu button{ min-height:42px; background:#0f2417; color:#ecfccb; border:1px solid #a3e63540; border-radius:10px; font-size:13px; font-weight:700; cursor:pointer; } #viewMenu button.on{ background:#1f4a2b; border-color:var(--lime); color:var(--lime); } #viewMenu button[data-c]:not(.on){ opacity:.55; }
   .sw.gloss{ background-image:radial-gradient(circle at 32% 28%, rgba(255,255,255,.85) 0 12%, rgba(255,255,255,0) 45%); }
   .sw.clear{ background-image:radial-gradient(circle at 32% 28%, rgba(255,255,255,.9) 0 12%, rgba(255,255,255,0) 45%),
              repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 3px, transparent 3px 6px); }
@@ -275,7 +282,7 @@
   body.fs #viewport{ position:fixed !important; inset:0; background:radial-gradient(circle at center, #5a5f66 0%, #202326 100%); width:100vw !important; height:100vh !important; height:100dvh !important; z-index:100; }
   body.lightstage #viewport{ background:radial-gradient(circle at center, #e6eaee 0%, #aeb6bf 100%) !important; }
   body.fs #legend, body.fs #hint{ display:none !important; }
-  body.fs.ljon #lj{ z-index:30; } body.fs.ljon .ljd{ bottom:14px; }
+
   /* full screen: view buttons sit at the bottom, beside the protrusion box, with the close button right above them */
   body.fs{ --hudw:310px; --vw:min(420px, calc(100vw - var(--hudw) - 24px)); }
   body.fs:not(.ljon) .views{ display:flex !important; top:auto !important; left:auto !important; bottom:16px; right:10px; width:var(--vw);
@@ -435,9 +442,10 @@
       </div></div></div></div>
     </div></div></div>
     <div class="msec" id="mLens"><div class="in"><div class="mpad">
+      <div id="types"><div class="sbt">🌍 نوع العدسة</div><div class="flags"></div><div class="kinds"></div></div>
       <div class="cells" id="lensCtrls"><div class="cell"><div class="cl"><span class="en">AR</span><span class="ar">لون الطبقة</span></div><select id="ar"><option value="green">أخضر</option><option value="purple">بنفسجي</option><option value="blue">أزرق</option><option value="none">بدون</option></select></div></div>
-      <div class="sbt">🔬 تصميم العدسة</div>
-      <div class="grid2" id="designBtns"></div>
+      <div class="sbt dsg">🔬 تصميم العدسة</div>
+      <div class="grid2 dsg" id="designBtns"></div>
     </div></div></div>
     <div class="msec" id="mFrame"><div class="in"><div class="mpad">
       <div class="sub"><button class="sbh"><span>👓 نوع الإطار</span></button><div class="sbb"><div class="in"><div class="pad">
@@ -480,7 +488,9 @@
     <canvas id="c"></canvas>
     <button id="fsBtn" title="ملء الشاشة">⛶</button>
     <button id="ljBtn" title="العدسة قبل القص وبعد التركيب"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path stroke-dasharray="2.4 1.8" d="M6 9.5c1.5-2 10.5-2 12 0 .6 3.800-2 7-6 7s-6.600-3.200-6-7z"/></svg>قبل القص</button>
+    <div id="viewMenu" hidden><button data-go="iso">3D</button><button data-go="front">أمامي</button><button data-go="side">جانبي</button><button data-go="top">علوي</button><button data-c="lgGC">🔵 الهندسي</button><button data-c="lgOC">🔴 العميل</button></div>
     <div class="views">
+      <button id="viewBtn" aria-haspopup="true" aria-expanded="false">📐 العرض</button>
       <button data-view="iso"><span class="full">زاوية 3D</span><span class="short">3D</span></button>
       <button data-view="top"><span class="full">علوية (Top)</span><span class="short">علوي</span></button>
       <button data-view="side"><span class="full">جانبية (Side)</span><span class="short">جانبي</span></button>
@@ -528,7 +538,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const FRAME_COLORS = { plastic:'#1d1d1f', metal:'#c8a24a', halfrim:'#3a3f47', rimless:'#b8bec7' };
 const DEFAULTS = {
   R:{ sph:0, cyl:0, axis:0 }, L:{ sph:0, cyl:0, axis:0 },
-  index:1.50, indexAuto:true, frame:'plastic', swatch:'pl_black_g', shape:'rectangle',
+  index:1.50, indexAuto:true, tier:null, frame:'plastic', swatch:'pl_black_g', shape:'rectangle',
   A:54, B:40, DBL:18, bridgeDH:0, bridgeDY:0, depth:3.5, design:'spheric',
   pd:60.0, pdR:30.0, pdL:30.0,
   wrap:0, panto:0, ar:'green', showFrame:true, showOC:true, showGC:true, ocMode:'center', ocManual:0
@@ -1421,6 +1431,12 @@ function validate(o){
     const arr = p.array; for (let i = 0; i < arr.length; i++) if (!isFinite(arr[i])) throw new Error('NaN in geometry');
   });
 }
+/* the same for the back protrusion: how far that lens would stick out behind today's frame (null = no rim to hide it) */
+function protOf(index, design){
+  const keep = state, mk = markerMeshes; markerMeshes = [];
+  try{ state = { ...keep, index, design, showOC:false, showGC:false }; const p = ['R', 'L'].map(k => { const e = buildEye(k); disposeTree(e.group); return e.stats.protMax; }); return p.includes(null) ? null : Math.max(...p); }
+  finally{ state = keep; markerMeshes = mk; }
+}
 /* thickest point of the two lenses for another index / design with today's Rx and frame (nothing is drawn) */
 function thickOf(index, design){
   const keep = state, mk = markerMeshes; markerMeshes = [];
@@ -1485,7 +1501,7 @@ function setFS(on){
   fsOn = on;
   markerMeshes.forEach(m => { m.visible = !on; }); document.body.classList.toggle('fs', on);
   document.getElementById('fsBtn').textContent = on ? '✕' : '⛶'; document.getElementById('fsBtn').title = on ? 'خروج' : 'ملء الشاشة';
-  requestRebuild(); setTimeout(resize, 50);
+  journey?.place(); requestRebuild(); setTimeout(resize, 50);
 }
 document.getElementById('fsBtn').addEventListener('click', () => {
   // In-page full screen only (no browser Fullscreen API) → Chrome's "To exit full screen…" notice never appears
@@ -1520,6 +1536,9 @@ const FRAME_DEPTHS = { plastic:3.5, metal:2.5, halfrim:3.0, rimless:3.0 };
 const INDEXES = [1.50, 1.56, 1.60, 1.67, 1.74];
 /* Auto index by the strongest meridian (store guide): up to 2.00 → 1.50, 4.00 → 1.60, 6.00 → 1.67, above → 1.74.
    Rimless and half-rim need a strong material: never below 1.60. */
+/* Lens types by country, as the store sells them: [key, name, short name, design] */
+const LENS_TYPES = { kr:['Korean', [['protect', 'Digital Protect', 'Protect', 'spheric']]], jp:['Japanese', [['premier', 'Premier', 'Premier', 'spheric'], ['elite', 'Elite', 'Elite', 'aspheric']]], de:['German', [['prestige', 'Prestige', 'Prestige', 'double'], ['signature', 'Signature', 'Signature', 'double'], ['excellence', 'Excellence', 'Excellence', 'freeform']]] };
+const typeOf = k => Object.values(LENS_TYPES).flatMap(c => c[1]).find(t => t[0] === k);
 function autoIndex(){
   const p = Math.max(...['R', 'L'].flatMap(k => [Math.abs(state[k].sph), Math.abs(state[k].sph + state[k].cyl)])), i = p <= 2 ? 1.5 : p <= 4 ? 1.6 : p <= 6 ? 1.67 : 1.74;
   return state.frame === 'rimless' || state.frame === 'halfrim' ? Math.max(1.6, i) : i;
@@ -3641,11 +3660,20 @@ document.querySelectorAll('.tile').forEach(t => t.addEventListener('click', () =
 }));
 document.querySelectorAll('.sbh').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
 const FRAME_NAMES = { plastic:'Plastic', metal:'Metal', halfrim:'Half-Rim', rimless:'Rimless' };
+{ const FLAG = { jp:'<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/>', de:'<rect width="30" height="7" fill="#111"/><rect y="6.700" width="30" height="6.700" fill="#dd0000"/><rect y="13.300" width="30" height="6.700" fill="#ffce00"/>',
+    kr:'<rect width="30" height="20" fill="#fff"/><g transform="rotate(33 15 10)"><path d="M10 10a5 5 0 0 1 10 0z" fill="#cd2e3a"/><path d="M10 10a5 5 0 0 0 10 0z" fill="#0047a0"/><circle cx="12.500" cy="10" r="2.500" fill="#cd2e3a"/><circle cx="17.500" cy="10" r="2.500" fill="#0047a0"/></g>' + [[5.5, 4, -56], [24.5, 16, -56], [24.5, 4, 56], [5.5, 16, 56]].map(([x, y, r]) => `<g transform="translate(${x} ${y}) rotate(${r})" fill="#111"><rect x="-2.500" y="-2" width="5" height="1"/><rect x="-2.500" y="-.5" width="5" height="1"/><rect x="-2.500" y="1" width="5" height="1"/></g>`).join('') };
+  const flags = document.querySelector('#types .flags'), kinds = document.querySelector('#types .kinds'), LABEL = { spheric:'Spheric', aspheric:'Aspheric', double:'Double Aspheric', freeform:'FreeForm' };
+  const pick = t => { state.tier = t[0]; state.design = t[3]; refreshers.forEach(f => f()); requestRebuild(); }, land = () => Object.keys(LENS_TYPES).find(c => LENS_TYPES[c][1].some(t => t[0] === state.tier));
+  flags.innerHTML = Object.entries(LENS_TYPES).map(([c, [n]]) => `<button type="button" data-l="${c}"><svg viewBox="0 0 30 20" aria-hidden="true">${FLAG[c]}</svg><span class="en">${n}</span></button>`).join('');
+  flags.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { if (land() !== b.dataset.l) pick(LENS_TYPES[b.dataset.l][1][0]); }));
+  refreshers.push(() => { const c = land(); flags.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.l === c); b.setAttribute('aria-pressed', b.dataset.l === c); });
+    kinds.innerHTML = c ? LENS_TYPES[c][1].map(t => `<button type="button" data-k="${t[0]}" class="en ${t[0] === state.tier ? 'on' : ''}" aria-pressed="${t[0] === state.tier}">${t[1]}<small>${LABEL[t[3]]}</small></button>`).join('') : '';
+    kinds.querySelectorAll('button').forEach(b => b.addEventListener('click', () => pick(typeOf(b.dataset.k)))); }); }
 const DESIGN_SHORT = { spheric:'Spheric', aspheric:'Aspheric', freeform:'FreeForm', double:'D.Aspheric' };
 function refreshTiles(){
   const f = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
   $('smRx').textContent = `R ${f(state.R.sph)} · L ${f(state.L.sph)}`;
-  $('smLens').textContent = `${state.index.toFixed(2)} ${DESIGN_SHORT[state.design] || ''}`;
+  $('smLens').textContent = `${state.index.toFixed(2)} ${typeOf(state.tier)?.[2] || DESIGN_SHORT[state.design] || ''}`;
   $('smFrame').textContent = `${FRAME_NAMES[state.frame] || ''} ${state.A}□${state.DBL}`;
 }
 refreshers.push(refreshTiles);
@@ -3654,7 +3682,7 @@ refreshers.push(refreshTiles);
 const EN_RE = /[A-Za-z][A-Za-z0-9\-\/&·↑+.]*(?:[ ]+[A-Za-z0-9\-\/&·↑+.]+)*/g;
 function emphasizeEnglish(root = document.body){
   const en = document.body.classList.contains('en-ui');   // translated places keep their own text nodes
-  const skip = n => n.closest && n.closest((en ? '.hb,.tiles,.views,#hud,#legend,#ljBtn,#labBtn,' : '') + '#lj,select,option,textarea,script,style,svg,.en,.en-t,.fh,#hud .v,canvas');
+  const skip = n => n.closest && n.closest((en ? '.hb,.tiles,.views,#hud,#legend,#ljBtn,#labBtn,#viewMenu,' : '') + '#lj,select,option,textarea,script,style,svg,.en,.en-t,.fh,#hud .v,canvas');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: t => (!t.parentElement || skip(t.parentElement) || !/[A-Za-z]/.test(t.nodeValue)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
   });
@@ -4238,7 +4266,7 @@ new ResizeObserver(resize).observe(viewport);
   const set = v => { v = Math.max(25, Math.min(75, v)); viewport.style.height = v + '%'; pan.style.height = (100 - v) + '%'; try{ localStorage.setItem('ihabSplit', v); }catch(e){}
     viewport.classList.toggle('tall', v >= 55);
     const lg = document.getElementById('legend'); if (lg) viewport.style.setProperty('--lgh', lg.getBoundingClientRect().height + 'px');
-    const vb = document.querySelector('.views button'); if (vb) viewport.style.setProperty('--tvbh', vb.getBoundingClientRect().height + 'px'); };
+    const vb = document.getElementById('spinBtn'); if (vb) viewport.style.setProperty('--tvbh', vb.getBoundingClientRect().height + 'px'); };
   try{ const v = +localStorage.getItem('ihabSplit'); if (v && innerWidth <= 820) set(v); }catch(e){}
   let open = false, drag = null;
   btn.addEventListener('pointerdown', e => { if (!open) return; e.preventDefault(); btn.setPointerCapture(e.pointerId); drag = { y:e.clientY, h:viewport.getBoundingClientRect().height, moved:false }; });
@@ -4291,21 +4319,27 @@ function animate(now){
     dust:new THREE.PointsMaterial({ color:0xeaf6ff, size:1.5, transparent:true, opacity:0.75, depthWrite:false }) },
     api:{ load:(u, ok, no) => new GLTFLoader().load(u, ok, undefined, no), hold:() => { tween = null; },
       zero:() => ['R', 'L'].every(k => !state[k].sph && !state[k].cyl),
-      compare:() => { const i = state.index, d = state.design, altIndex = Math.max(1.6, autoIndex()); return { index:i, design:d, std:thickOf(1.5, 'spheric'), mid:thickOf(i, 'spheric'), now:thickOf(i, d), alt:thickOf(altIndex, 'aspheric'), altIndex }; },
-      spec:() => `${state.index.toFixed(2)} ${DESIGN_NAMES[state.design] || ''}`,
+      compare:() => { const i = state.index, d = state.design, altIndex = Math.max(1.6, autoIndex()); return { index:i, design:d, tier:state.tier, std:thickOf(1.5, 'spheric'), protStd:protOf(1.5, 'spheric'), now:thickOf(i, d), alt:thickOf(altIndex, 'aspheric'), altIndex }; },
+      spec:() => `${state.index.toFixed(2)} ${state.tier ? typeOf(state.tier)[1] : DESIGN_NAMES[state.design] || ''}`, stage:viewport, panel:document.getElementById('panel'),
       spin:(v = !spinning) => { spinning = v; controls.autoRotate = v; controls.autoRotateSpeed = -3.5; return v; },
       root:() => root, eyes:() => lastEyes, poke:() => poke(),
       cam:(d, r, c, dur) => { if (spinning) setSpin(false); controls.enableDamping = false; controls.update(); controls.enableDamping = true;   /* drop the leftover spin */ const toT = new THREE.Vector3(...c); tween = { from:camera.position.clone(), fromT:controls.target.clone(), to:toT.clone().add(new THREE.Vector3(...d).normalize().multiplyScalar(r)), toT, t0:performance.now(), dur }; },
       ensureFrame:() => { wasHidden = !state.showFrame; if (wasHidden){ state.showFrame = true; syncUI(); rebuild(); } },
       restore:() => { if (wasHidden){ state.showFrame = false; syncUI(); requestRebuild(); } goView('iso'); } } });
-  viewport.appendChild(journey.el); document.getElementById('ljBtn').addEventListener('click', () => journey.open()); window.__lj = journey; }
+  journey.place(); document.getElementById('ljBtn').addEventListener('click', () => journey.open()); window.__lj = journey; }
 { const b = document.getElementById('labBtn'), show = () => { document.body.classList.toggle('lab', lab); b.setAttribute('aria-checked', lab); }; show();
-  b.addEventListener('click', () => { if (journey.on) journey.close(); lab = !lab; try{ localStorage.setItem('ihabLab', lab ? '1' : '0'); }catch(e){} if (!lab && state.indexAuto) state.index = DEFAULTS.index; show(); syncUI(); requestRebuild(); }); }
+  b.addEventListener('click', () => { if (journey.on) journey.close(); lab = !lab; try{ localStorage.setItem('ihabLab', lab ? '1' : '0'); }catch(e){} if (!lab){ state.tier = null; if (state.indexAuto) state.index = DEFAULTS.index; } show(); syncUI(); requestRebuild(); }); }
+{ const btn = document.getElementById('viewBtn'), menu = document.getElementById('viewMenu'), $q = (q, r = document) => [...r.querySelectorAll(q)];
+  const sync = () => { $q('[data-go]', menu).forEach(b => b.classList.toggle('on', document.querySelector(`.views [data-view=${b.dataset.go}]`).classList.contains('on'))); $q('[data-c]', menu).forEach(b => { const v = document.getElementById(b.dataset.c).checked; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }); };
+  const open = v => { menu.hidden = !v; btn.setAttribute('aria-expanded', v); if (!v) return; sync(); const r = btn.getBoundingClientRect(), p = viewport.getBoundingClientRect(), low = r.top - p.top > p.height / 2; menu.style.top = low ? 'auto' : r.bottom - p.top + 8 + 'px'; menu.style.bottom = low ? p.bottom - r.top + 8 + 'px' : 'auto'; };
+  btn.addEventListener('click', e => { e.stopPropagation(); open(menu.hidden); });
+  menu.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.go){ document.querySelector(`.views [data-view=${b.dataset.go}]`).click(); open(false); } else { document.getElementById(b.dataset.c).click(); sync(); } });
+  document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) open(false); }); }
 /* 🌐 what the client sees (stage, tiles, lens journey) in Arabic or English; remembered. The setting lists below stay Arabic. */
-{ const D = [['البروز الخلفي الفعلي', 'Actual back protrusion'], ['اليمنى', 'Right'], ['اليسرى', 'Left'], ['المركز الهندسي للإطار', 'Geometric centre'], ['الهندسي', 'Geometric'], ['العميل', 'Client'], ['علوية', 'Top'], ['علوي', 'Top'], ['جانبية', 'Side'], ['جانبي', 'Side'], ['أمامية', 'Front'], ['أمامي', 'Front'], ['دوران', 'Rotate'], ['زاوية', 'View'], ['قبل القص', 'Before cut'], ['تجريبي', 'Labs'], ['الروشتة', 'Rx'], ['العدسة', 'Lens'], ['الفريم', 'Frame'], ['الإطار', 'Frame'], ['كارت', 'Card'], ['جديد', 'New'], ['المركز', 'Centre'], ['مركز', 'Centre'], ['للإطار', ''], ['البصري', '']];
+{ const D = [['البروز الخلفي الفعلي', 'Actual back protrusion'], ['اليمنى', 'Right'], ['اليسرى', 'Left'], ['المركز الهندسي للإطار', 'Geometric centre'], ['الهندسي', 'Geometric'], ['العميل', 'Client'], ['علوية', 'Top'], ['علوي', 'Top'], ['جانبية', 'Side'], ['جانبي', 'Side'], ['أمامية', 'Front'], ['أمامي', 'Front'], ['دوران', 'Rotate'], ['زاوية', 'View'], ['قبل القص', 'Before cut'], ['تجريبي', 'Labs'], ['العرض', 'View'], ['الروشتة', 'Rx'], ['العدسة', 'Lens'], ['الفريم', 'Frame'], ['الإطار', 'Frame'], ['كارت', 'Card'], ['جديد', 'New'], ['المركز', 'Centre'], ['مركز', 'Centre'], ['للإطار', ''], ['البصري', '']];
   const btn = document.getElementById('langBtn'); let lang = 'ar'; try{ lang = localStorage.getItem('ihabLang') || 'ar'; }catch(e){}
   const apply = () => { btn.textContent = lang === 'ar' ? 'EN' : 'ع'; document.body.classList.toggle('en-ui', lang === 'en'); journey.setLang(lang);
-    for (const q of ['.hb', '.tiles', '.views', '#hud', '#legend', '#ljBtn', '#labBtn']) document.querySelectorAll(q).forEach(r => { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); while (w.nextNode()){ const n = w.currentNode; if (n.parentElement.closest('#langBtn, .v, .sm, #updDot')) continue; n.__ar ??= n.nodeValue; let v = n.__ar; if (lang === 'en') for (const [a, b] of D) v = v.replace(a, b); n.nodeValue = v; } }); poke(); };
+    for (const q of ['.hb', '.tiles', '.views', '#hud', '#legend', '#ljBtn', '#labBtn', '#viewMenu']) document.querySelectorAll(q).forEach(r => { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); while (w.nextNode()){ const n = w.currentNode; if (n.parentElement.closest('#langBtn, .v, .sm, #updDot')) continue; n.__ar ??= n.nodeValue; let v = n.__ar; if (lang === 'en') for (const [a, b] of D) v = v.replace(a, b); n.nodeValue = v; } }); poke(); };
   btn.addEventListener('click', () => { lang = lang === 'ar' ? 'en' : 'ar'; try{ localStorage.setItem('ihabLang', lang); }catch(e){} apply(); }); apply(); }
 
 /* ---- Manual outline editor: drag 12 handles on the photo (fixes faint rimless edges / corners) ---- */
@@ -4556,7 +4590,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 144;
+const APP_V = 145;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

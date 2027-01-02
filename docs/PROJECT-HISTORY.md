@@ -133,3 +133,6 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
   plus lenses show the centre from 4.0 mm. Full-screen mode no longer shows the view buttons under the journey's own.
   🧪 switch `#labBtn` (localStorage `ihabLab`, off by default): off = the stable app, no journey button and a manual index; on = journey + auto index. New ideas go behind it first.
 - v144 (Claude, 2 Jan 2027): phone header in two rows: name centred on top, experimental on/off switch and the buttons under it. Switching off closes an open journey.
+- v145 (Claude, 2 Jan 2027, experimental mode only): the journey's numbers, buttons and text moved out of the 3D stage into a dock on top of the panel (`journey.place()`;
+  over the stage only in full screen); while it runs the big button shows the step and progress. Lens types `LENS_TYPES` (Korean Digital Protect; Japanese Premier, Elite; German
+  Prestige, Signature, Excellence) set `state.tier` + design; the brand is named to the client only after a type is picked. The client sentence ends with the back protrusion now vs a 1.50 spheric in the same frame (`protOf()`), and claims the cause only when the gain is ≥ 0.2 mm; wording is plain Arabic for Egyptian, Saudi and Sudanese clients. `#viewBtn` menu replaces the angle buttons and centre checkboxes.

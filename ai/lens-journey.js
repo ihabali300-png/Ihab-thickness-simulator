@@ -6,40 +6,42 @@ const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ss = 
 const T = { face:1.5, grind:6.1, leave:7.0, frame:8.4, seat:9.6, end:11.4 };   // timeline marks (s)
 const TURNS = 4;
 
-/* Customer wording in both languages. Tier per design = Ihab's store list: Spheric → Premier, Aspheric → Elite (Japanese),
-   Double Aspheric → Prestige / Signature, FreeForm → Excellence (German). */
+/* Customer wording in both languages. The brand is named only when a lens type was picked in the Lens tab (state.tier). */
 const B = x => `<bdi>${x}</bdi>`;
-const TIER = { spheric:['Premier', 'اليابانية', 'Japanese'], aspheric:['Elite', 'اليابانية', 'Japanese'], double:['Prestige / Signature', 'الألمانية', 'German'], freeform:['Excellence', 'الألمانية', 'German'] };
+const TIER = { protect:['Digital Protect', 'الكورية', 'Korean'], premier:['Premier', 'اليابانية', 'Japanese'], elite:['Elite', 'اليابانية', 'Japanese'], prestige:['Prestige', 'الألمانية', 'German'], signature:['Signature', 'الألمانية', 'German'], excellence:['Excellence', 'الألمانية', 'German'] };
 const TXT = {
   ar:{ c0:'الخامة المدوّرة', c1:'بعد القص', c2:'الظاهر ورا الفريم', c2b:'الحافة المكشوفة', mm:v => v + ' مم', front:'أمامي', side:'جانبي', top:'علوي', spin:'دوران', frame:'الفريم', ghost:'الخامة', go:'✂️ قص وركّب', again:'🔁 من الأول', exit:'خروج من رحلة العدسة',
-    at:{ out:'برّه', up:'فوق', down:'تحت', in:'جوّه', mid:'النص' }, dia:'القطر', mid:'سُمك النص', edge:'سُمك الحرف', zero:['المقاس صفر أو قريب منه، فالسُمك واحد.', 'اكتب مقاس النظر', 'عشان الفرق يبان'], eye:'علامة + هي المركز البصري قدام بؤبؤ العين، والأخضر شكل فريمك على الخامة',
-    in:'العدسة داخلة ماكينة القص', grind:'بتتقص على شكل فريمك، والحرف التخين بيتشال', out:'اتقصت على مقاس فريمك', come:'الفريم جاي ياخد عدسته', seat:'تك! ركبت في الفريم',
-    name:(d, i) => `عدستك ${B(TIER[d][0])} ${TIER[d][1]} ${B(i)}`,
-    saved:(n, p, a, b, plus) => `${n} شالت <b>${p}٪</b> من ${plus ? 'سُمك النص' : 'السُمك'}: بقت ${a} مم بدل ${b} مم في العادية ${B('1.50')}`,
-    parts:(d, i) => [d && `التصميم شال ${d} مم`, i && `الخامة شالت ${i} مم`].filter(Boolean).join('، و'),
-    base:(t, n, p, i) => `دي العدسة العادية ${B('1.50')} وسُمكها ${t} مم` + (p ? `. لو ${B(n + ' ' + i)} هتشيل منها <b>${p}٪</b>` : ''), small:(n, a, b) => `${n} سُمكها ${a} مم، والعادية ${b} مم. المقاس بسيط فالفرق قليل` },
+    at:{ out:'برّه', up:'فوق', down:'تحت', in:'جوّه', mid:'النص' }, dia:'القطر', mid:'سُمك النص', edge:'سُمك الحافة', zero:['المقاس صفر أو قريب منه، فالسُمك واحد.', 'اكتب مقاس النظر', 'عشان الفرق يبان'], eye:'علامة + هي المركز البصري قدام بؤبؤ العين، والأخضر شكل فريمك على الخامة',
+    in:'العدسة تدخل ماكينة القص', grind:'القص على شكل فريمك، والحافة السميكة تروح', out:'العدسة جاهزة على مقاس فريمك', come:'الآن تركيب العدسة في الفريم', seat:'تك! العدسة ركبت في الفريم',
+    name:(d, i) => `عدستك ${TIER[d] ? B(TIER[d][0]) + ' ' + TIER[d][1] + ' ' : ''}${B(i)}`, iso:'3D', angle:'الزاوية',
+    saved:(n, p, a, b, plus) => `${n} وفّرت عليك <b>${p}٪</b> من ${plus ? 'سُمك النص' : 'السُمك'}: سُمكها ${a} مم بدل ${b} مم في العدسة العادية`,
+    // plain Arabic that an Egyptian, a Saudi and a Sudanese client all follow
+    prot:{ open:'والحافة هنا مكشوفة، فالفرق يبان كله', none:'والعدسة بدون أي بروز ورا الفريم', gone:b => `وهذا اللي خلّى العدسة بدون أي بروز ورا الفريم، بدل بروز ${b} مم`, light:(a, b) => `وهذا اللي خلّى البروز ورا الفريم بسيط: ${a} مم بس، بدل ${b} مم`, less:(a, b) => `وهذا اللي خلّى البروز ورا الفريم ${a} مم، بدل ${b} مم`, same:a => `والبروز ورا الفريم ${a} مم` },
+    base:(nm, t, n, p, i) => `${nm} سُمكها ${t} مم` + (p ? `. لو اخترت ${B(n + ' ' + i)} توفّر <b>${p}٪</b> من السُمك` : ''), small:(n, a, b) => `${n} سُمكها ${a} مم، والعدسة العادية ${b} مم. مقاسك بسيط، فالفرق قليل` },
   en:{ c0:'Round blank', c1:'After cutting', c2:'Behind the frame', c2b:'Exposed edge', mm:v => v + ' mm', front:'Front', side:'Side', top:'Top', spin:'Rotate', frame:'Frame', ghost:'Blank', go:'✂️ Cut and fit', again:'🔁 Start again', exit:'Leave the lens journey',
     at:{ out:'Outer', up:'Top', down:'Bottom', in:'Inner', mid:'Centre' }, dia:'Diameter', mid:'Centre', edge:'Edge', zero:['The prescription is zero or close to it, so the thickness is even.', 'Enter the prescription', 'to see the difference'], eye:'The + is the optical centre in front of your pupil. The green line is your frame shape on the blank',
     in:'The lens goes into the edger', grind:'Cutting it to your frame shape and removing the thick edge', out:'Cut to fit your frame', come:'Here comes the frame', seat:'Click! Fitted in the frame',
-    name:(d, i) => `Your ${TIER[d][2]} ${TIER[d][0]} ${i}`,
-    saved:(n, p, a, b, plus) => `${n} removed <b>${p}%</b> of the ${plus ? 'centre ' : ''}thickness: ${a} mm instead of ${b} mm in a standard 1.50 lens`,
-    parts:(d, i) => [d && `the design saved ${d} mm`, i && `the material saved ${i} mm`].filter(Boolean).join(', ').replace(/^t/, 'T'),
-    base:(t, n, p, i) => `This is the standard 1.50 lens, ${t} mm thick` + (p ? `. ${n} ${i} would remove <b>${p}%</b>` : ''), small:(n, a, b) => `${n} is ${a} mm thick and the standard lens is ${b} mm. Your prescription is mild, so the difference is small` } };
+    name:(d, i) => `Your ${TIER[d] ? TIER[d][2] + ' ' + TIER[d][0] + ' ' : ''}${i}${TIER[d] ? '' : ' lens'}`, iso:'3D', angle:'Angle',
+    saved:(n, p, a, b, plus) => `${n} removed <b>${p}%</b> of the ${plus ? 'centre ' : ''}thickness: ${a} mm instead of ${b} mm in a standard lens`,
+    prot:{ open:'The edge is exposed here, so all of that difference shows', none:'Nothing sticks out behind the frame', gone:b => `That is why nothing sticks out behind the frame, instead of ${b} mm`, light:(a, b) => `That is why only ${a} mm shows behind the frame, instead of ${b} mm`, less:(a, b) => `That is why ${a} mm shows behind the frame, instead of ${b} mm`, same:a => `${a} mm shows behind the frame` },
+    base:(nm, t, n, p, i) => `${nm} is ${t} mm thick` + (p ? `. ${n} ${i} would remove <b>${p}%</b>` : ''), small:(n, a, b) => `${n} is ${a} mm thick and the standard lens is ${b} mm. Your prescription is mild, so the difference is small` } };
 
 export function createJourney({ THREE, scene, controls, mats, api }){
   let on = false, stage = 'off', t0 = 0, J = null, dust = null;
   const el = document.createElement('div'); el.id = 'lj'; el.innerHTML = `
-    <div class="ljt"><div class="ljc" role="status"><div data-c="0"><small data-t="c0"></small><b id="lj0">–</b></div><i>◀</i><div data-c="1"><small data-t="c1"></small><b id="lj1">–</b></div><i>◀</i><div data-c="2"><small id="lj2t"></small><b id="lj2">–</b></div></div>
-    <div class="lji" id="lji"></div></div>
-    <div class="ljd"><div class="ljm" id="ljm"></div>
-    <div class="ljv"><button type="button" data-v="front"><span data-t="front"></span></button><button type="button" data-v="side"><span data-t="side"></span></button><button type="button" data-v="top"><span data-t="top"></span></button><button type="button" data-v="spin"><i>🔄</i><span data-t="spin"></span></button><button type="button" data-v="frame" class="on" aria-pressed="true"><i>👓</i><span data-t="frame"></span></button><button type="button" data-v="ghost" class="on" aria-pressed="true"><i>🟠</i><span data-t="ghost"></span></button></div>
-    <div class="ljb"><button type="button" id="ljGo"></button><button type="button" id="ljX">✕</button></div></div>`;
+    <div class="ljc" role="status"><div data-c="0"><small data-t="c0"></small><b id="lj0">–</b></div><i>◀</i><div data-c="1"><small data-t="c1"></small><b id="lj1">–</b></div><i>◀</i><div data-c="2"><small id="lj2t"></small><b id="lj2">–</b></div></div>
+    <div class="ljb"><button type="button" id="ljGo"></button><button type="button" id="ljX">✕</button></div>
+    <div class="ljv"><button type="button" data-v="angle"><i>📐</i><span id="ljA"></span></button><button type="button" data-v="spin"><i>🔄</i><span data-t="spin"></span></button><button type="button" data-v="frame" class="on" aria-pressed="true"><i>👓</i><span data-t="frame"></span></button><button type="button" data-v="ghost" class="on" aria-pressed="true"><i>🟠</i><span data-t="ghost"></span></button></div>
+    <div class="ljm" id="ljm"></div>
+    <div class="lji" id="lji"></div>`;
   // what the last picture shows: the frame and the uncut blank can each be hidden (lenses alone = both off)
   let withFrame = true, withBlank = true;
   const frameShown = v => J?.root.traverse(o => { if (o.isMesh && o.layers.mask === 1 && !o.userData.marker) o.visible = v; });
   const chips = () => { for (const [k, v] of [['frame', withFrame], ['ghost', withBlank]]){ const b = el.querySelector(`[data-v=${k}]`); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); } };
   const $ = id => el.querySelector('#' + id);
-  const msg = h => { $('ljm').innerHTML = h; };
+  const msg = h => { $('ljm').innerHTML = h; }, step = h => { const b = $('ljGo'); if (b.textContent !== h) b.textContent = h; };   // while it runs, the big button itself tells the step
+  let ang = 'front'; const angle = k => { ang = k; $('ljA').textContent = L[k]; };
+  const lift = () => document.body.classList.contains('fs') ? -14 : -1;   // full screen: the dock lies over the picture, so the model moves up
   const cell = k => el.querySelectorAll('[data-c]').forEach(c => c.classList.toggle('on', +c.dataset.c === k));
   let L = TXT.ar; const mm = v => L.mm(v.toFixed(1));
 
@@ -153,21 +155,23 @@ export function createJourney({ THREE, scene, controls, mats, api }){
     edgeTags(false); stage = 'blank'; J.tf = performance.now() - (quick ? 9000 : 0); J.root.visible = false; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); $('ljGo').textContent = L.go; $('ljGo').disabled = false; numbers(0); spec(); views('blank');
     J.eyes.forEach(E => { E.shape(null); E.body.visible = E.line.visible = E.plus.visible = true; E.body.rotation.z = E.line.rotation.z = E.plus.rotation.z = 0; E.ghost.visible = false; E.real.forEach(m => m.visible = false); });
     blankMsg();
-    if (!quick) api.cam([0, 0, 1], CAM, [0, -4, -14], 700); api.poke();
+    if (!quick){ angle('front'); api.cam([0, 0, 1], CAM, [0, -4, -14], 700); } api.poke();
   }
   function blankMsg(){
     msg(J.flat ? `${L.zero[0]} <button type="button" id="ljRx">${L.zero[1]}</button> ${L.zero[2]}` : L.eye);
     $('ljRx')?.addEventListener('click', () => { close(); document.querySelector('[data-m=mRx]')?.click(); });
   }
-  // what THIS lens took off, against the standard 1.50 spheric in the same frame and prescription (all computed), split into design and material
+  // what THIS lens took off, against the standard 1.50 spheric in the same frame and prescription (all computed), and what that did to the edge behind the frame
   function doneMsg(){
-    const c = J.cmp ??= api.compare(), f = v => v.toFixed(1), pc = (a, b) => Math.round((1 - a / b) * 100), n = L.name(c.design, c.index.toFixed(2)), p = pc(c.now, c.std), d = c.mid - c.now, m = c.std - c.mid;
+    const c = J.cmp ??= api.compare(), f = v => v.toFixed(1), pc = (a, b) => Math.round((1 - a / b) * 100), n = L.name(c.tier, c.index.toFixed(2)), p = pc(c.now, c.std);
     if (J.flat) return blankMsg();
-    if (c.design === 'spheric' && c.index === 1.5){ const q = pc(c.alt, c.std); return msg(L.base(f(c.std), 'Elite', q >= 3 ? q : 0, c.altIndex.toFixed(2))); }
-    if (p < 3) return msg(L.small(n, f(c.now), f(c.std)));
-    msg(L.saved(n, p, f(c.now), f(c.std), J.plus) + `<small>${L.parts(d >= 0.05 ? f(d) : '', m >= 0.05 ? f(m) : '')}</small>`);
+    if (c.design === 'spheric' && c.index === 1.5){ const q = pc(c.alt, c.std); return msg(L.base(n, f(c.std), 'Elite', q >= 3 ? q : 0, c.altIndex.toFixed(2))); }
+    if (p < 3 || f(c.now) === f(c.std)) return msg(L.small(n, f(c.now), f(c.std)));
+    msg(L.saved(n, p, f(c.now), f(c.std), J.plus) + `<small>${prot(c.protStd)}</small>`);
   }
-  function setLang(k){ L = TXT[k] || TXT.ar; el.dir = k === 'en' ? 'ltr' : 'rtl'; el.lang = k; el.querySelectorAll('[data-t]').forEach(x => { x.textContent = L[x.dataset.t]; }); el.querySelectorAll('.ljc > i').forEach(x => { x.textContent = k === 'en' ? '▶' : '◀'; }); $('ljX').setAttribute('aria-label', L.exit); $('ljGo').textContent = stage === 'done' ? L.again : L.go;
+  // the cause is claimed only when the standard lens really would stick out more in this same frame
+  function prot(b){ const a = J.prot, f = v => v.toFixed(1), P = L.prot; if (a === null || b === null) return P.open; const gain = b - a >= 0.2; return a < 0.05 ? (gain ? P.gone(f(b)) : P.none) : !gain ? P.same(f(a)) : a <= 1.5 ? P.light(f(a), f(b)) : P.less(f(a), f(b)); }
+  function setLang(k){ L = TXT[k] || TXT.ar; el.dir = k === 'en' ? 'ltr' : 'rtl'; el.lang = k; el.querySelectorAll('[data-t]').forEach(x => { x.textContent = L[x.dataset.t]; }); el.querySelectorAll('.ljc > i').forEach(x => { x.textContent = k === 'en' ? '▶' : '◀'; }); $('ljX').setAttribute('aria-label', L.exit); angle(ang); $('ljGo').textContent = stage === 'done' ? L.again : L.go;
     if (on && J){ spec(); if (stage === 'done'){ numbers(2); doneMsg(); edgeTags(true); } else if (stage === 'blank'){ numbers(0); blankMsg(); } } }
   /* Edge thickness where it matters: outer side and top of the cut lens (each the thickest spot of its sector), so a cylinder shows that the two differ.
      Shown only from MID up (yellow), BIG is orange; a normal lens stays clean. Plus lenses carry their thickness in the centre instead. */
@@ -187,10 +191,10 @@ export function createJourney({ THREE, scene, controls, mats, api }){
   function toDone(){
     stage = 'done'; J.root.visible = true; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); $('ljGo').textContent = L.again; $('ljGo').disabled = false; numbers(2);
     J.eyes.forEach(E => { E.body.visible = E.line.visible = false; E.real.forEach(m => m.visible = true); E.piv.position.copy(E.rest.p); E.piv.quaternion.copy(E.rest.q); E.ghost.visible = withBlank; E.plus.visible = true; E.plus.scale.setScalar(0.65); E.plus.rotation.z = 0; }); fade(0); frameShown(withFrame); chips(); spec(); views('done');
-    doneMsg(); edgeTags(true);
+    doneMsg(); edgeTags(true); angle(ang === 'front' && !J.seen ? 'iso' : ang); J.seen = true;
     api.poke();
   }
-  function go(){ if (stage === 'run') return; if (stage === 'done') toBlank(); stage = 'run'; frameShown(true); t0 = performance.now(); J.last = t0; $('ljGo').disabled = true; views('run'); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); J.cams = 0; J.spin = 0; }
+  function go(){ if (stage === 'run') return; if (stage === 'done') toBlank(); J.seen = false; stage = 'run'; frameShown(true); t0 = performance.now(); J.last = t0; $('ljGo').disabled = true; views('run'); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); J.cams = 0; J.spin = 0; }
 
   function tick(now){
     if (!on || !J) return false;
@@ -203,7 +207,7 @@ export function createJourney({ THREE, scene, controls, mats, api }){
     const t = (now - t0) / 1000, RW = J.wheels[0].userData.R;
     if (t < T.leave){   // on the edger
       const k = Math.sin(Math.PI * clamp(t / T.face, 0, 1)), sh = ss(t / T.face), g = clamp((t - T.face) / (T.grind - T.face), 0, 1), rot = g > 0 ? TAU * TURNS * (g < 0.06 ? g * g / 0.12 : g > 0.94 ? 1 - 0.03 - (1 - g) * (1 - g) / 0.12 + 0.0 : g - 0.03) / 0.94 : 0, out = ss((t - T.grind) / (T.leave - T.grind));
-      fade(1 - ss(t / 0.8)); if (t < T.face) msg(L.in); else if (t < T.grind) msg(L.grind); else msg(L.out);
+      fade(1 - ss(t / 0.8)); if (t < T.face) step(L.in); else if (t < T.grind) step(L.grind); else step(L.out);
       let live = 0; J.spin -= dt * 26;
       J.eyes.forEach((E, n) => { const w = J.wheels[n], R = Math.min(rot, TAU * TURNS);
         if (g > 0 && E.done !== (g >= 1)) {} live = Math.max(live, g > 0 ? E.shape(R) : E.blank);
@@ -212,16 +216,17 @@ export function createJourney({ THREE, scene, controls, mats, api }){
         if (g > 0 && g < 0.97) spray(E.sgn * J.gap, 6 + y + RW, 0, E.sgn, 3); });
       numbers(g > 0 ? 1 : 0, live); if (J.cams !== 1){ J.cams = 1; J.root.visible = false; api.cam([0, 0.03, 1], 240, [0, -12, 0], 900); }
     } else {
-      if (J.cams < 2){ J.cams = 2; J.wheels.forEach(w => w.visible = false); J.eyes.forEach(E => { E.shape(1e6); E.body.rotation.z = E.line.rotation.z = E.plus.rotation.z = 0; E.line.visible = false; }); fade(0); J.root.visible = true; numbers(1); msg(L.come); api.cam([0.34, 0.42, 0.84], 235, [0, 2, -6], 1400); }
+      if (J.cams < 2){ J.cams = 2; J.wheels.forEach(w => w.visible = false); J.eyes.forEach(E => { E.shape(1e6); E.body.rotation.z = E.line.rotation.z = E.plus.rotation.z = 0; E.line.visible = false; }); fade(0); J.root.visible = true; numbers(1); step(L.come); api.cam([0.34, 0.42, 0.84], 235, [0, 2, -6], 1400); }
       const f = ss((t - T.leave) / (T.frame - T.leave)), s = clamp((t - T.frame) / (T.seat - T.frame), 0, 1), push = s < 1 ? 1 - Math.pow(1 - s, 3) : 1;
       J.root.position.set(0, -95 * (1 - f), -10 * (1 - f));
       J.eyes.forEach(E => { const wait = V3.set(E.rest.p.x, E.rest.p.y, E.rest.p.z + 34), a = home(E).clone(); wait.set(E.rest.p.x, E.rest.p.y, E.rest.p.z + 34); a.lerp(wait, f).lerp(E.rest.p, push); E.piv.position.copy(a); E.piv.quaternion.slerpQuaternions(Q.identity(), E.rest.q, f); });
-      if (t >= T.seat && J.cams < 3){ J.cams = 3; J.flash = now; J.eyes.forEach(E => { E.body.visible = false; E.real.forEach(m => m.visible = true); E.ghost.visible = true; }); numbers(2); msg(L.seat); api.cam([0.78, 0.5, 0.56], 226, [4, -11, -14], 1500); try{ navigator.vibrate?.(25); }catch(e){} }
+      if (t >= T.seat && J.cams < 3){ J.cams = 3; J.flash = now; J.eyes.forEach(E => { E.body.visible = false; E.real.forEach(m => m.visible = true); E.ghost.visible = true; }); numbers(2); step(L.seat); api.cam([0.78, 0.5, 0.56], 226, [4, lift(), -14], 1500); try{ navigator.vibrate?.(25); }catch(e){} }
       if (t >= T.end){ toDone(); el.querySelector('[data-v=spin]').classList.toggle('on', api.spin(true)); }
     }
-    stepDust(dt); return true;
+    $('ljGo').style.setProperty('--p', Math.min(100, t / T.end * 100) + '%'); stepDust(dt); return true;
   }
-  function open(){ if (on) return close(); api.ensureFrame(); on = true; withFrame = withBlank = true; loadFace(); document.body.classList.add('ljon'); if (!build()){ close(); return; } toBlank(); }
+  function place(){ const fs = document.body.classList.contains('fs'), box = fs ? api.stage : api.panel; if (el.parentElement !== box) box.prepend(el); if (!fs && on) box.scrollTop = 0; }   // under the picture; over it only in full screen
+  function open(){ if (on) return close(); api.ensureFrame(); on = true; place(); withFrame = withBlank = true; loadFace(); document.body.classList.add('ljon'); if (!build()){ close(); return; } toBlank(); }
   function close(){ if (!on) return; on = false; stage = 'off'; api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); drop(); document.body.classList.remove('ljon'); api.restore(); api.poke(); }
   function rebuilt(){ if (!on) return; if (face && J) J.g.remove(face); J = null; const was = stage; scene.children.filter(o => o.userData.lj).forEach(o => scene.remove(o)); if (!build()) return close(); was === 'done' ? toDone() : toBlank(was === 'blank'); }   // a new Rx / index / frame → same stage, new numbers
   controls.addEventListener('start', () => { if (on){ api.hold(); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); } });   // a finger on the model always wins over the camera move
@@ -229,8 +234,10 @@ export function createJourney({ THREE, scene, controls, mats, api }){
     if (v === 'ghost'){ withBlank = !withBlank; chips(); doneMsg(); J.eyes.forEach(E => E.ghost.visible = withBlank); }
     else if (v === 'frame'){ withFrame = !withFrame; chips(); frameShown(withFrame); }
     else if (v === 'spin') b.classList.toggle('on', api.spin());
-    else { api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); const B = stage === 'blank', F = v === 'front'; api.cam({ front:[0, B ? 0 : 0.03, 1], side:[1, 0.06, 0.02], top:[0, 1, 0.24] }[v], B ? (F ? CAM : 330) : F ? 242 : 228, B ? [0, -4, F ? -14 : -62] : v === 'top' ? [0, 0, withFrame ? -24 : 4] : [0, -13, F ? -10 : -40], 650); } api.poke(); }));
+    else {   // one button walks through the angles
+      api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); const P = stage === 'blank', O = P ? ['front', 'side', 'top'] : ['iso', 'front', 'side', 'top'], k = O[(O.indexOf(ang) + 1) % O.length], F = k === 'front'; angle(k);
+      api.cam({ iso:[0.78, 0.5, 0.56], front:[0, P ? 0 : 0.03, 1], side:[1, 0.06, 0.02], top:[0, 1, 0.24] }[k], P ? (F ? CAM : 330) : F ? 242 : 228, P ? [0, -4, F ? -14 : -62] : k === 'top' ? [0, 0, withFrame ? -40 : 0] : [k === 'iso' ? 4 : 0, lift(), F ? -10 : k === 'iso' ? -14 : -40], 650); } api.poke(); }));
   $('ljGo').addEventListener('click', go); $('ljX').addEventListener('click', close);
   setLang('ar');
-  return { el, setLang, open, close, tick, rebuilt, get on(){ return on; }, seek(s){ if (stage !== 'run') go(); t0 = performance.now() - s * 1000; } };
+  return { el, setLang, place, open, close, tick, rebuilt, get on(){ return on; }, seek(s){ if (stage !== 'run') go(); t0 = performance.now() - s * 1000; } };
 }
