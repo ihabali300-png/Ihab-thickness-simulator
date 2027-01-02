@@ -132,3 +132,4 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
 - v143 (Claude, 2 Jan 2027): `edgeTags()` in the lens journey: outer / top edge thickness of each cut lens, shown from 4.0 mm (yellow) and 6.0 mm (orange);
   plus lenses show the centre from 4.0 mm. Full-screen mode no longer shows the view buttons under the journey's own.
   🧪 switch `#labBtn` (localStorage `ihabLab`, off by default): off = the stable app, no journey button and a manual index; on = journey + auto index. New ideas go behind it first.
+- v144 (Claude, 2 Jan 2027): phone header in two rows: name centred on top, experimental on/off switch and the buttons under it. Switching off closes an open journey.
