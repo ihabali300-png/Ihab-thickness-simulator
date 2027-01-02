@@ -3471,8 +3471,9 @@ async function runTabletMeasure(file, opts = {}){
     tabletMod = tabletMod || await import('./ai/tablet-measure.js');
     const imgEl = new Image(), imgUrl = URL.createObjectURL(file);
     try{ await new Promise((ok, er) => { imgEl.onload = ok; imgEl.onerror = () => er(new Error('image')); setTimeout(() => er(new Error('image slow')), 20000); imgEl.src = imgUrl; }); } finally { URL.revokeObjectURL(imgUrl); }
-    const res = await tabletMod.measureTablet(imgEl, { turns:true, mode:opts.force ? (opts.force === 'rimless' ? 'rimless' : 'rim') : 'auto', onStage:st => st === 'again' ? say('📱 الموبايل وقّف القراءة — بعيدها تاني لوحدي…') : st === 'lines' ? say('📱 الفريم صعب شوية — بجرّب طريقة تانية…') : 0 });
+    const res = await tabletMod.measureTablet(imgEl, { turns:true, screenW:+(localStorage.getItem('ihabTabW') || 0), mode:opts.force ? (opts.force === 'rimless' ? 'rimless' : 'rim') : 'auto', onStage:st => st === 'again' ? say('📱 الموبايل وقّف القراءة — بعيدها تاني لوحدي…') : st === 'lines' ? say('📱 الفريم صعب شوية — بجرّب طريقة تانية…') : 0 });
     if (!res.ok){ window.__tabletRes = res; if (!opts.quiet) say('⚠️ ' + res.reason); return res; }
+    if (res.screenW > 250 && res.screenW < 360) try{ localStorage.setItem('ihabTabW', res.screenW); }catch(e){}   // the same tablet next time, even when its black edges are out of the picture
     const typed = opts.A > 35 && opts.A < 70, A_val = typed ? opts.A : res.A * tabFix();
     if (typed) learnTabFix(opts.A / res.A);
     const B_val = A_val * res.bOverA, DBL_val = A_val * res.dblOverA;
@@ -3504,6 +3505,7 @@ async function runTabletMeasure(file, opts = {}){
     if (loose) msg += ' — العدسات لوحدها، راجع مقاس الكوبري من الدراع';
     if (res.weak) msg = '⚠️ الحافة مش واضحة كفاية — راجع الخط الأخضر على الصورة، ولو مش ماشي على العدسة صوّر تاني من فوق. ' + msg;
     else if (!typed && !res.scaleSeen) msg += ' — حواف الشاشة السودا مش باينة، راجع A من الذراع';
+    if (type === 'rimless' && res.folded) msg += ' — الدراع مقفول ورا العدسة وبيميّل الشكل: صوّره من ورا والدراع مفتوح يطلع أدق';
     if (!keep && picked && was !== type) msg += ' — غيّرت نوع الإطار حسب الصورة، ولو عاوز نوع تاني اختاره وهعيد الرسم لوحدي';
     useTrace({ pts:res.pts, rim:solid ? res.front.rim : null, ep:solid ? res.front.ep : null, tint:res.tint, line:type === 'plastic' && fr && fr.line ? { pts:fr.line, A:res.A, B:res.A * res.bOverA } : null, rimMM:wire, quality:0.99, aspect:0, corners:res.corners, keepCorners:true, ownPreview:true }, msg);
     renderSwatches(); applyMaterials();
@@ -4650,7 +4652,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 147;
+const APP_V = 148;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

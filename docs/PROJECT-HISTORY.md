@@ -143,3 +143,8 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
   the gap follows the DBL and the pads stay behind a thick lens (`pts.padBack`).
   Tracing on the tablet: `seenOnly`, `uncover`, `shy` ignore places where temples or mounts cover the lens edge, `notTemple` drops a folded temple read as a bridge, `apart` reads two loose lenses as rimless (DBL kept from before).
   The network picture is BGR: metal colour is now read in the right order. True 50-18: back view reads 50 / 40 / 18, front view with folded temples 51 / 40.5 / 20.5, so advise a photo from the back, flat, temples open.
+- v148 (Claude, 2 Jan 2027, switch on or off): rimless outline read from the edge itself. `trueEdge()` in `ai/tablet-trace.js`: in a ~1.7 mm band round the network's outline the best closed thin line is followed on both lenses together
+  (an affine per lens takes up perspective), three ways, the one that stays on a seen line wins; `hidden()` keeps a corner's shape where glare covers it; a faint reading keeps the old outline and is flagged weak.
+  Truth = his loose lens (photo c59b133c). 35 test photos (his 5 + 30 made from them with six other lens shapes, known outlines): mean error 0.27 -> 0.17 mm, mean worst point 0.70 -> 0.42 mm; the fault he reported (76bd2349) 0.27 / 0.74 -> 0.12 / 0.40 mm.
+  Front photos with folded temples tilt the lens: the drawing is skewed about 5-8 degrees; the app now says to photograph from the back with the temples open (`folded`). Not solved: one oval front photo stays 1.8 mm off (flagged weak).
+  Loose lenses lie flat: no `K_B`; the screen width is remembered (`ihabTabW`) for photos whose black edges are cut off. Full-rim and half-rim reading is unchanged.
