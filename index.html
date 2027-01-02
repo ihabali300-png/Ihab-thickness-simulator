@@ -237,7 +237,9 @@
   .lk{ display:flex; align-items:center; gap:8px; font-size:13px; direction:rtl; } .lk input{ flex:1; min-width:0; direction:rtl; accent-color:#a3e635; height:38px; touch-action:pan-y; } .lk > span{ min-width:36px; text-align:center; }
   .lkf{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:4px; direction:rtl; } .lkf .sh-edit.on{ background:var(--lime); color:#0b1a0f; }
   /* lens journey */
-  #ljBtn{ position:absolute; right:8px; top:24%; z-index:6; display:flex; flex-direction:column; align-items:center; gap:2px; background:#0b1a0fe0; color:var(--lime); border:1px solid var(--lime); border-radius:12px; padding:8px 7px; min-width:52px; font-size:11.5px; font-weight:800; cursor:pointer; } #ljBtn span{ font-size:20px; line-height:1.1; }
+  #labBtn{ position:absolute; right:8px; top:17%; z-index:6; background:#0b1a0fb8; color:#d9f99d; border:1px dashed #a3e63599; border-radius:10px; min-height:32px; padding:4px 9px; font-size:12px; font-weight:800; cursor:pointer; } body.lab #labBtn{ background:#1f4a2b; color:var(--lime); border:1px solid var(--lime); }
+  body:not(.lab) #ljBtn, body.ljon #labBtn{ display:none !important; }
+  #ljBtn{ position:absolute; right:8px; top:calc(17% + 40px); z-index:6; display:flex; flex-direction:column; align-items:center; gap:2px; background:#0b1a0fe0; color:var(--lime); border:1px solid var(--lime); border-radius:12px; padding:8px 7px; min-width:52px; font-size:11.5px; font-weight:800; cursor:pointer; } #ljBtn span{ font-size:20px; line-height:1.1; }
   #lj{ display:none; position:absolute; inset:0; pointer-events:none; z-index:8; } body.ljon #lj{ display:block; } body.ljon #ljBtn, body.ljon #hud, body.ljon #legend, body.ljon .views, body.ljon #hint, body.ljon #splitLock, body.ljon #fsBtn{ display:none !important; }
   .ljt{ position:absolute; top:8px; left:8px; right:8px; display:flex; flex-direction:column; gap:7px; } .ljd{ position:absolute; bottom:8px; left:10px; right:10px; display:flex; flex-direction:column; gap:8px; }
   .ljc{ line-height:1.45; display:grid; grid-template-columns:1fr auto 1fr auto 1fr; align-items:center; gap:4px; } .ljc i{ font-style:normal; color:#a3e63599; font-size:11px; }
@@ -246,6 +248,7 @@
   .ljv{ display:none; gap:5px; justify-content:center; pointer-events:auto; } #lj[data-stage=done] .ljv, #lj[data-stage=blank] .ljv{ display:flex; } #lj[data-stage=blank] [data-v=ghost], #lj[data-stage=blank] [data-v=frame]{ display:none; } .ljv button{ flex:1; max-width:92px; min-width:0; min-height:44px; line-height:1.25; background:#0b1a0fd9; color:var(--lime); border:1px solid #a3e63580; border-radius:10px; font-size:12px; font-weight:700; padding:3px 2px; white-space:nowrap; cursor:pointer; } .ljv button.on{ background:#1f4a2b; border-color:var(--lime); }
   .ljv i{ font-style:normal; display:block; font-size:14px; line-height:1.15; } .ljv [data-v=frame]:not(.on), .ljv [data-v=ghost]:not(.on){ opacity:.55; }
   .ljm small{ display:block; font-size:12px; font-weight:600; opacity:.9; } .ljm b{ color:var(--lime); font-size:1.15em; } body.lightstage .ljm b{ color:#14532d; }
+  .ljm:not(:empty){ align-self:center; background:#06110aa8; border-radius:12px; padding:4px 12px 6px; } body.lightstage .ljm:not(:empty){ background:#ffffffb0; }
   .ljm{ text-align:center; color:#ecfccb; font-size:13.5px; font-weight:700; line-height:1.6; text-shadow:0 1px 4px #000; } body.lightstage .ljm{ color:#14301c; text-shadow:0 1px 3px #fff; } .ljm button{ pointer-events:auto; background:none; border:none; border-bottom:1px solid; color:var(--lime); font:inherit; padding:0 2px; cursor:pointer; }
   .ljb{ display:flex; gap:8px; pointer-events:auto; } .ljb button{ min-height:46px; border-radius:12px; font-weight:800; font-size:16px; cursor:pointer; border:1px solid var(--lime); } #ljGo{ flex:1; background:var(--lime); color:#0b1a0f; } #ljGo:disabled{ opacity:.45; } #ljX{ width:52px; background:#0b1a0fe0; color:var(--lime); }
   .sw.gloss{ background-image:radial-gradient(circle at 32% 28%, rgba(255,255,255,.85) 0 12%, rgba(255,255,255,0) 45%); }
@@ -269,9 +272,10 @@
   body.fs #viewport{ position:fixed !important; inset:0; background:radial-gradient(circle at center, #5a5f66 0%, #202326 100%); width:100vw !important; height:100vh !important; height:100dvh !important; z-index:100; }
   body.lightstage #viewport{ background:radial-gradient(circle at center, #e6eaee 0%, #aeb6bf 100%) !important; }
   body.fs #legend, body.fs #hint{ display:none !important; }
+  body.fs.ljon #lj{ z-index:30; } body.fs.ljon .ljd{ bottom:14px; }
   /* full screen: view buttons sit at the bottom, beside the protrusion box, with the close button right above them */
   body.fs{ --hudw:310px; --vw:min(420px, calc(100vw - var(--hudw) - 24px)); }
-  body.fs .views{ display:flex !important; top:auto !important; left:auto !important; bottom:16px; right:10px; width:var(--vw);
+  body.fs:not(.ljon) .views{ display:flex !important; top:auto !important; left:auto !important; bottom:16px; right:10px; width:var(--vw);
                   flex-wrap:wrap !important; justify-content:center; gap:6px; }
   body.fs #fsBtn{ top:auto !important; left:auto !important; bottom:calc(16px + var(--vbh, 40px) + 10px); right:calc(10px + var(--vw) / 2 - 17px); }
   body.fs #hud{ background:rgba(5,15,8,.35); border-color:#a3e63566; box-shadow:none; opacity:.85; }
@@ -471,6 +475,7 @@
     <button id="splitLock" title="قفل / فتح تقسيم الشاشة">🔒</button>
     <canvas id="c"></canvas>
     <button id="fsBtn" title="ملء الشاشة">⛶</button>
+    <button id="labBtn" aria-pressed="false" title="تشغيل أو قفل المميزات التجريبية">🧪 <span>تجريبي</span></button>
     <button id="ljBtn" title="العدسة قبل القص وبعد التركيب"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path stroke-dasharray="2.4 1.8" d="M6 9.5c1.5-2 10.5-2 12 0 .6 3.800-2 7-6 7s-6.600-3.200-6-7z"/></svg>قبل القص</button>
     <div class="views">
       <button data-view="iso"><span class="full">زاوية 3D</span><span class="short">3D</span></button>
@@ -526,6 +531,9 @@ const DEFAULTS = {
   wrap:0, panto:0, ar:'green', showFrame:true, showOC:true, showGC:true, ocMode:'center', ocManual:0
 };
 let state = structuredClone(DEFAULTS);
+/* 🧪 experimental features (lens journey + automatic index). Off = the stable app; each phone remembers its own choice. */
+let lab = false; try{ lab = localStorage.getItem('ihabLab') === '1'; }catch(e){} document.body.classList.toggle('lab', lab);
+const autoOn = () => lab && state.indexAuto;
 
 const TOOLING_INDEX = 1.53;
 let fsOn = false;   // full-screen preview mode
@@ -1417,7 +1425,7 @@ function thickOf(index, design){
   finally{ state = keep; markerMeshes = mk; }
 }
 function rebuild(){
-  if (state.indexAuto) state.index = autoIndex();
+  if (autoOn()) state.index = autoIndex();
   const t0 = performance.now();
   markerMeshes = [];
   const newRoot = new THREE.Group();
@@ -1449,7 +1457,7 @@ function rebuild(){
   hideErr();
   window.__rebuildMs = performance.now() - t0;
 }
-function requestRebuild(){ if (state.indexAuto) state.index = autoIndex(); applyMaterials(); needsRebuild = true; if (typeof refreshTiles === 'function') try{ refreshTiles(); }catch(e){} }
+function requestRebuild(){ if (autoOn()) state.index = autoIndex(); applyMaterials(); needsRebuild = true; if (typeof refreshTiles === 'function') try{ refreshTiles(); }catch(e){} }
 
 /* =====================================================================
    8) CAMERA VIEWS (safe radius ≈ 215 mm)
@@ -1567,8 +1575,8 @@ const refreshFH = () => {
 refreshers.push(refreshFH); refreshFH();
 makeBtns($('ocBtns'), [['center', 'GC · Geometric Center'], ['twothirds', 'FH · 2/3 Rule']],
   () => state.ocMode, v => { state.ocMode = v; syncUI(); });
-{ const row = makeCtrl($('lensCtrls'), 'معامل الانكسار|Index', [0, ...INDEXES], v => v ? v.toFixed(2) : 'أوتو', () => state.indexAuto ? 0 : state.index, v => { state.indexAuto = !v; if (v) state.index = v; });
-  $('lensCtrls').prepend(row); refreshers.push(() => { row.querySelector('option').textContent = `أوتو ${autoIndex().toFixed(2)}`; }); }
+{ const row = makeCtrl($('lensCtrls'), 'معامل الانكسار|Index', [0, ...INDEXES], v => v ? v.toFixed(2) : 'أوتو', () => autoOn() ? 0 : state.index, v => { state.indexAuto = !v; if (v) state.index = v; });
+  $('lensCtrls').prepend(row); refreshers.push(() => { const o = row.querySelector('option'); o.textContent = `أوتو ${autoIndex().toFixed(2)}`; o.hidden = o.disabled = !lab; }); }
 makeBtns($('designBtns'), [['aspheric', 'Aspheric'], ['spheric', 'Spheric'], ['freeform', 'FreeForm'], ['double', 'Double Aspheric']],
   () => state.design, v => state.design = v);
 makeBtns($('frameBtns'), [['metal', 'Metal'], ['rimless', 'Rimless'], ['halfrim', 'Half-Rim'], ['plastic', 'Plastic']],
@@ -3643,7 +3651,7 @@ refreshers.push(refreshTiles);
 const EN_RE = /[A-Za-z][A-Za-z0-9\-\/&·↑+.]*(?:[ ]+[A-Za-z0-9\-\/&·↑+.]+)*/g;
 function emphasizeEnglish(root = document.body){
   const en = document.body.classList.contains('en-ui');   // translated places keep their own text nodes
-  const skip = n => n.closest && n.closest((en ? '.hb,.tiles,.views,#hud,#legend,#ljBtn,' : '') + '#lj,select,option,textarea,script,style,svg,.en,.en-t,.fh,#hud .v,canvas');
+  const skip = n => n.closest && n.closest((en ? '.hb,.tiles,.views,#hud,#legend,#ljBtn,#labBtn,' : '') + '#lj,select,option,textarea,script,style,svg,.en,.en-t,.fh,#hud .v,canvas');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: t => (!t.parentElement || skip(t.parentElement) || !/[A-Za-z]/.test(t.nodeValue)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
   });
@@ -4270,7 +4278,7 @@ function animate(now){
 /* ---- 🧿 Lens journey: blank → edging → mounted (ai/lens-journey.js) ---- */
 { const M = (c, o) => new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:o, depthWrite:false, side:THREE.DoubleSide, toneMapped:false }); let wasHidden = false;
   journey = createJourney({ THREE, scene, controls, mats:{ lens:lensMat, edge:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.5, transparent:true, opacity:0.85, side:THREE.DoubleSide, depthWrite:false }), ar:arMat, line:M(0xa3e635, 1), ghost:M(0xfb923c, 0.9), ghostCap:new THREE.MeshPhysicalMaterial({ color:0xffb27a, roughness:0.06, transparent:true, opacity:0.16, envMapIntensity:1.6, specularIntensity:1, side:THREE.DoubleSide, depthWrite:false }),
-    wallFar:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.5, transparent:true, opacity:0.5, side:THREE.BackSide, depthWrite:false }), wallNear:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.35, transparent:true, opacity:0.5, side:THREE.FrontSide, depthWrite:false }), dim:M(0xffd9b0, 1), plus:M(0xff3b3b, 1), plusBack:M(0xffffff, 0.75), iris:M(0xdff3ff, 0.85),
+    wallFar:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.5, transparent:true, opacity:0.5, side:THREE.BackSide, depthWrite:false }), wallNear:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.35, transparent:true, opacity:0.5, side:THREE.FrontSide, depthWrite:false }), dim:M(0xffd9b0, 1), tagMid:M(0xfacc15, 1), tagBig:M(0xf0502a, 1), plus:M(0xff3b3b, 1), plusBack:M(0xffffff, 0.75), iris:M(0xdff3ff, 0.85),
     facePre:new THREE.MeshBasicMaterial({ colorWrite:false }),
     face:new THREE.ShaderMaterial({ transparent:true, depthWrite:false, uniforms:{ uA:{ value:0 } },
       vertexShader:`varying vec3 vN, vP; varying float vY; void main(){ vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; vY = position.y; gl_Position = projectionMatrix * p; }`,
@@ -4288,11 +4296,13 @@ function animate(now){
       ensureFrame:() => { wasHidden = !state.showFrame; if (wasHidden){ state.showFrame = true; syncUI(); rebuild(); } },
       restore:() => { if (wasHidden){ state.showFrame = false; syncUI(); requestRebuild(); } goView('iso'); } } });
   viewport.appendChild(journey.el); document.getElementById('ljBtn').addEventListener('click', () => journey.open()); window.__lj = journey; }
+{ const b = document.getElementById('labBtn'), show = () => { document.body.classList.toggle('lab', lab); b.setAttribute('aria-pressed', lab); }; show();
+  b.addEventListener('click', () => { lab = !lab; try{ localStorage.setItem('ihabLab', lab ? '1' : '0'); }catch(e){} if (!lab && state.indexAuto) state.index = DEFAULTS.index; show(); syncUI(); requestRebuild(); }); }
 /* 🌐 what the client sees (stage, tiles, lens journey) in Arabic or English; remembered. The setting lists below stay Arabic. */
-{ const D = [['البروز الخلفي الفعلي', 'Actual back protrusion'], ['اليمنى', 'Right'], ['اليسرى', 'Left'], ['المركز الهندسي للإطار', 'Geometric centre'], ['الهندسي', 'Geometric'], ['العميل', 'Client'], ['علوية', 'Top'], ['علوي', 'Top'], ['جانبية', 'Side'], ['جانبي', 'Side'], ['أمامية', 'Front'], ['أمامي', 'Front'], ['دوران', 'Rotate'], ['زاوية', 'View'], ['قبل القص', 'Before cut'], ['الروشتة', 'Rx'], ['العدسة', 'Lens'], ['الفريم', 'Frame'], ['الإطار', 'Frame'], ['كارت', 'Card'], ['جديد', 'New'], ['المركز', 'Centre'], ['مركز', 'Centre'], ['للإطار', ''], ['البصري', '']];
+{ const D = [['البروز الخلفي الفعلي', 'Actual back protrusion'], ['اليمنى', 'Right'], ['اليسرى', 'Left'], ['المركز الهندسي للإطار', 'Geometric centre'], ['الهندسي', 'Geometric'], ['العميل', 'Client'], ['علوية', 'Top'], ['علوي', 'Top'], ['جانبية', 'Side'], ['جانبي', 'Side'], ['أمامية', 'Front'], ['أمامي', 'Front'], ['دوران', 'Rotate'], ['زاوية', 'View'], ['قبل القص', 'Before cut'], ['تجريبي', 'Labs'], ['الروشتة', 'Rx'], ['العدسة', 'Lens'], ['الفريم', 'Frame'], ['الإطار', 'Frame'], ['كارت', 'Card'], ['جديد', 'New'], ['المركز', 'Centre'], ['مركز', 'Centre'], ['للإطار', ''], ['البصري', '']];
   const btn = document.getElementById('langBtn'); let lang = 'ar'; try{ lang = localStorage.getItem('ihabLang') || 'ar'; }catch(e){}
   const apply = () => { btn.textContent = lang === 'ar' ? 'EN' : 'ع'; document.body.classList.toggle('en-ui', lang === 'en'); journey.setLang(lang);
-    for (const q of ['.hb', '.tiles', '.views', '#hud', '#legend', '#ljBtn']) document.querySelectorAll(q).forEach(r => { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); while (w.nextNode()){ const n = w.currentNode; if (n.parentElement.closest('#langBtn, .v, .sm, #updDot')) continue; n.__ar ??= n.nodeValue; let v = n.__ar; if (lang === 'en') for (const [a, b] of D) v = v.replace(a, b); n.nodeValue = v; } }); poke(); };
+    for (const q of ['.hb', '.tiles', '.views', '#hud', '#legend', '#ljBtn', '#labBtn']) document.querySelectorAll(q).forEach(r => { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); while (w.nextNode()){ const n = w.currentNode; if (n.parentElement.closest('#langBtn, .v, .sm, #updDot')) continue; n.__ar ??= n.nodeValue; let v = n.__ar; if (lang === 'en') for (const [a, b] of D) v = v.replace(a, b); n.nodeValue = v; } }); poke(); };
   btn.addEventListener('click', () => { lang = lang === 'ar' ? 'en' : 'ar'; try{ localStorage.setItem('ihabLang', lang); }catch(e){} apply(); }); apply(); }
 
 /* ---- Manual outline editor: drag 12 handles on the photo (fixes faint rimless edges / corners) ---- */
@@ -4543,7 +4553,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 142;
+const APP_V = 143;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));

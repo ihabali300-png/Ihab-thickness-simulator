@@ -129,3 +129,6 @@ customer, so a silent wrong number is worse than a failure that asks for a manua
   Closing line names the client's tier (design → tier map `TIER`) and what it took off against a standard 1.50 spheric in the same frame: `thickOf()` builds the lens
   again without drawing it, split into design and material. Index has an auto mode (`state.indexAuto`, `autoIndex()`, store guide 2 / 4 / 6 D, drilled and half-rim ≥ 1.60).
   Language button `#langBtn` (localStorage `ihabLang`): stage, tiles and journey only. Known: in this model FreeForm is not thinner than Double Aspheric.
+- v143 (Claude, 2 Jan 2027): `edgeTags()` in the lens journey: outer / top edge thickness of each cut lens, shown from 4.0 mm (yellow) and 6.0 mm (orange);
+  plus lenses show the centre from 4.0 mm. Full-screen mode no longer shows the view buttons under the journey's own.
+  🧪 switch `#labBtn` (localStorage `ihabLab`, off by default): off = the stable app, no journey button and a manual index; on = journey + auto index. New ideas go behind it first.
