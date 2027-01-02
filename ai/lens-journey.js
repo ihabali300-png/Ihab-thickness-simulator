@@ -13,7 +13,7 @@ const TXT = {
   ar:{ c0:'الخامة المدوّرة', c1:'بعد القص', c2:'الظاهر ورا الفريم', c2b:'الحافة المكشوفة', mm:v => v + ' مم', front:'أمامي', side:'جانبي', top:'علوي', spin:'دوران', frame:'الفريم', ghost:'الخامة', go:'✂️ قص وركّب', again:'🔁 من الأول', exit:'خروج من رحلة العدسة',
     at:{ out:'برّه', up:'فوق', down:'تحت', in:'جوّه', mid:'النص' }, dia:'القطر', mid:'سُمك النص', edge:'سُمك الحافة', zero:['المقاس صفر أو قريب منه، فالسُمك واحد.', 'اكتب مقاس النظر', 'عشان الفرق يبان'], eye:'علامة + هي المركز البصري قدام بؤبؤ العين، والأخضر شكل فريمك على الخامة',
     in:'العدسة تدخل ماكينة القص', grind:'القص على شكل فريمك، والحافة السميكة تروح', out:'العدسة جاهزة على مقاس فريمك', come:'الآن تركيب العدسة في الفريم', seat:'تك! العدسة ركبت في الفريم',
-    name:(d, i) => `عدستك ${TIER[d] ? B(TIER[d][0]) + ' ' + TIER[d][1] + ' ' : ''}${B(i)}`, iso:'3D', angle:'الزاوية',
+    name:(d, i) => `عدستك ${TIER[d] ? B(TIER[d][0]) + ' ' + TIER[d][1] + ' ' : ''}${B(i)}`, iso:'3D', close:'قريب', angle:'الزاوية', before:'قبل', after:'بعد', std:'العدسة العادية', mine:(d, i) => TIER[d] ? B(TIER[d][0]) : `عدستك ${B(i)}`, gone:'البرتقالي: الجزء اللي نقص من العدسة العادية', stdMsg:t => `العدسة العادية بنفس مقاسك وفي نفس الفريم: سُمكها <b>${t}</b> مم`,
     saved:(n, p, a, b, plus) => `${n} وفّرت عليك <b>${p}٪</b> من ${plus ? 'سُمك النص' : 'السُمك'}: سُمكها ${a} مم بدل ${b} مم في العدسة العادية`,
     // plain Arabic that an Egyptian, a Saudi and a Sudanese client all follow
     prot:{ open:'والحافة هنا مكشوفة، فالفرق يبان كله', none:'والعدسة بدون أي بروز ورا الفريم', gone:b => `وهذا اللي خلّى العدسة بدون أي بروز ورا الفريم، بدل بروز ${b} مم`, light:(a, b) => `وهذا اللي خلّى البروز ورا الفريم بسيط: ${a} مم بس، بدل ${b} مم`, less:(a, b) => `وهذا اللي خلّى البروز ورا الفريم ${a} مم، بدل ${b} مم`, same:a => `والبروز ورا الفريم ${a} مم` },
@@ -21,7 +21,7 @@ const TXT = {
   en:{ c0:'Round blank', c1:'After cutting', c2:'Behind the frame', c2b:'Exposed edge', mm:v => v + ' mm', front:'Front', side:'Side', top:'Top', spin:'Rotate', frame:'Frame', ghost:'Blank', go:'✂️ Cut and fit', again:'🔁 Start again', exit:'Leave the lens journey',
     at:{ out:'Outer', up:'Top', down:'Bottom', in:'Inner', mid:'Centre' }, dia:'Diameter', mid:'Centre', edge:'Edge', zero:['The prescription is zero or close to it, so the thickness is even.', 'Enter the prescription', 'to see the difference'], eye:'The + is the optical centre in front of your pupil. The green line is your frame shape on the blank',
     in:'The lens goes into the edger', grind:'Cutting it to your frame shape and removing the thick edge', out:'Cut to fit your frame', come:'Here comes the frame', seat:'Click! Fitted in the frame',
-    name:(d, i) => `Your ${TIER[d] ? TIER[d][2] + ' ' + TIER[d][0] + ' ' : ''}${i}${TIER[d] ? '' : ' lens'}`, iso:'3D', angle:'Angle',
+    name:(d, i) => `Your ${TIER[d] ? TIER[d][2] + ' ' + TIER[d][0] + ' ' : ''}${i}${TIER[d] ? '' : ' lens'}`, iso:'3D', close:'Close', angle:'Angle', before:'Before', after:'After', std:'Standard lens', mine:(d, i) => TIER[d] ? TIER[d][0] : `Your ${i}`, gone:'Orange: what is gone compared with the standard lens', stdMsg:t => `The standard lens with your prescription in the same frame: <b>${t}</b> mm thick`,
     saved:(n, p, a, b, plus) => `${n} removed <b>${p}%</b> of the ${plus ? 'centre ' : ''}thickness: ${a} mm instead of ${b} mm in a standard lens`,
     prot:{ open:'The edge is exposed here, so all of that difference shows', none:'Nothing sticks out behind the frame', gone:b => `That is why nothing sticks out behind the frame, instead of ${b} mm`, light:(a, b) => `That is why only ${a} mm shows behind the frame, instead of ${b} mm`, less:(a, b) => `That is why ${a} mm shows behind the frame, instead of ${b} mm`, same:a => `${a} mm shows behind the frame` },
     base:(nm, t, n, p, i) => `${nm} is ${t} mm thick` + (p ? `. ${n} ${i} would remove <b>${p}%</b>` : ''), small:(n, a, b) => `${n} is ${a} mm thick and the standard lens is ${b} mm. Your prescription is mild, so the difference is small` } };
@@ -30,7 +30,7 @@ export function createJourney({ THREE, scene, controls, mats, api }){
   let on = false, stage = 'off', t0 = 0, J = null, dust = null;
   const el = document.createElement('div'); el.id = 'lj'; el.innerHTML = `
     <div class="ljc" role="status"><div data-c="0"><small data-t="c0"></small><b id="lj0">–</b></div><i>◀</i><div data-c="1"><small data-t="c1"></small><b id="lj1">–</b></div><i>◀</i><div data-c="2"><small id="lj2t"></small><b id="lj2">–</b></div></div>
-    <div class="ljb"><button type="button" id="ljGo"></button><button type="button" id="ljX">✕</button></div>
+    <div class="ljb"><div class="ljs"><button type="button" data-s="std"><small data-t="before"></small><span data-t="std"></span></button><button type="button" data-s="mine"><small data-t="after"></small><span id="ljN"></span></button></div><button type="button" id="ljGo"></button><button type="button" id="ljX">✕</button></div>
     <div class="ljv"><button type="button" data-v="angle"><i>📐</i><span id="ljA"></span></button><button type="button" data-v="spin"><i>🔄</i><span data-t="spin"></span></button><button type="button" data-v="frame" class="on" aria-pressed="true"><i>👓</i><span data-t="frame"></span></button><button type="button" data-v="ghost" class="on" aria-pressed="true"><i>🟠</i><span data-t="ghost"></span></button></div>
     <div class="ljm" id="ljm"></div>
     <div class="lji" id="lji"></div>`;
@@ -40,6 +40,11 @@ export function createJourney({ THREE, scene, controls, mats, api }){
   const chips = () => { for (const [k, v] of [['frame', withFrame], ['ghost', withBlank]]){ const b = el.querySelector(`[data-v=${k}]`); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); } };
   const $ = id => el.querySelector('#' + id);
   const msg = h => { $('ljm').innerHTML = h; }, step = h => { const b = $('ljGo'); if (b.textContent !== h) b.textContent = h; };   // while it runs, the big button itself tells the step
+  /* before / after: std = the standard 1.50 spheric is on show; cmp = the client is comparing (blank hidden, thickest spot labelled) */
+  let std = false, cmp = false, held = null, old = null;   // old = edge thickness of the standard lens all round, kept to draw what the chosen lens removed
+  const same = c => J.flat || (c.design === 'spheric' && c.index === 1.5), again = () => { const c = stage === 'done' && J && !same(J.cmp) ? 1 : 0; el.dataset.cmp = c; $('ljGo').textContent = c ? '🔁' : stage === 'done' ? L.again : L.go; $('ljGo').setAttribute('aria-label', stage === 'done' ? L.again : L.go); if (c) $('ljN').innerHTML = L.mine(J.cmp.tier, J.cmp.index.toFixed(2)); el.querySelectorAll('[data-s]').forEach(b => { const v = (b.dataset.s === 'std') === std; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }); };
+  function show(v){ if (stage !== 'done') return; const first = !cmp; cmp = true; if (first){ withBlank = false; api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); look('close'); } if (v !== std){ std = v; held = J.cmp; api.standard(v); held = null; } else toDone(); }
+  const mine = () => { cmp = false; old = null; if (std){ std = false; api.standard(false); } };
   let ang = 'front'; const angle = k => { ang = k; $('ljA').textContent = L[k]; };
   const lift = () => document.body.classList.contains('fs') ? -14 : -1;   // full screen: the dock lies over the picture, so the model moves up
   const cell = k => el.querySelectorAll('[data-c]').forEach(c => c.classList.toggle('on', +c.dataset.c === k));
@@ -149,10 +154,10 @@ export function createJourney({ THREE, scene, controls, mats, api }){
   const home = E => V3.set(E.sgn * J.gap, 6, 0);
   function numbers(k, live){ $('lj0').textContent = mm(J.blank); $('lj1').textContent = k >= 1 ? mm(live ?? J.cut) : '–'; $('lj2').textContent = k >= 2 ? (J.prot === null ? mm(J.cut) : mm(J.prot)) : '–'; $('lj2t').textContent = J.prot === null ? L.c2b : L.c2; cell(k); }
 
-  function spec(){ const w = J.w, o = api.spec(); $('lji').innerHTML = `<span dir="ltr">${o}</span><span>${L.dia} <b>${Math.round(w.dia)}</b></span><span>${L.mid} <b>${w.tc.toFixed(1)}</b></span><span>${L.edge} <b>${w.edge.toFixed(1)}</b></span>`; }
+  function spec(){ const w = J.w, o = std ? '1.50 Spheric' : api.spec(); if (cmp && stage === 'done' && !std && old && !J.plus){ $('lji').innerHTML = `<span class="gone">${L.gone}</span>`; return; } $('lji').innerHTML = `<span dir="ltr">${o}</span><span>${L.dia} <b>${Math.round(w.dia)}</b></span><span>${L.mid} <b>${w.tc.toFixed(1)}</b></span><span>${L.edge} <b>${w.edge.toFixed(1)}</b></span>`; }
   const views = k => { el.dataset.stage = k; };
   function toBlank(quick = false){
-    edgeTags(false); stage = 'blank'; J.tf = performance.now() - (quick ? 9000 : 0); J.root.visible = false; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); $('ljGo').textContent = L.go; $('ljGo').disabled = false; numbers(0); spec(); views('blank');
+    edgeTags(false); stage = 'blank'; el.dataset.cmp = 0; J.tf = performance.now() - (quick ? 9000 : 0); J.root.visible = false; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); $('ljGo').textContent = L.go; $('ljGo').disabled = false; numbers(0); spec(); views('blank');
     J.eyes.forEach(E => { E.shape(null); E.body.visible = E.line.visible = E.plus.visible = true; E.body.rotation.z = E.line.rotation.z = E.plus.rotation.z = 0; E.ghost.visible = false; E.real.forEach(m => m.visible = false); });
     blankMsg();
     if (!quick){ angle('front'); api.cam([0, 0, 1], CAM, [0, -4, -14], 700); } api.poke();
@@ -163,22 +168,36 @@ export function createJourney({ THREE, scene, controls, mats, api }){
   }
   // what THIS lens took off, against the standard 1.50 spheric in the same frame and prescription (all computed), and what that did to the edge behind the frame
   function doneMsg(){
-    const c = J.cmp ??= api.compare(), f = v => v.toFixed(1), pc = (a, b) => Math.round((1 - a / b) * 100), n = L.name(c.tier, c.index.toFixed(2)), p = pc(c.now, c.std);
+    const c = J.cmp, f = v => v.toFixed(1), pc = (a, b) => Math.round((1 - a / b) * 100), n = L.name(c.tier, c.index.toFixed(2)), p = pc(c.now, c.std);
     if (J.flat) return blankMsg();
+    if (std) return msg(L.stdMsg(f(J.cut)) + (J.prot === null ? '' : `<small>${J.prot < 0.05 ? L.prot.none : L.prot.same(f(J.prot))}</small>`));
     if (c.design === 'spheric' && c.index === 1.5){ const q = pc(c.alt, c.std); return msg(L.base(n, f(c.std), 'Elite', q >= 3 ? q : 0, c.altIndex.toFixed(2))); }
     if (p < 3 || f(c.now) === f(c.std)) return msg(L.small(n, f(c.now), f(c.std)));
     msg(L.saved(n, p, f(c.now), f(c.std), J.plus) + `<small>${prot(c.protStd)}</small>`);
   }
   // the cause is claimed only when the standard lens really would stick out more in this same frame
   function prot(b){ const a = J.prot, f = v => v.toFixed(1), P = L.prot; if (a === null || b === null) return P.open; const gain = b - a >= 0.2; return a < 0.05 ? (gain ? P.gone(f(b)) : P.none) : !gain ? P.same(f(a)) : a <= 1.5 ? P.light(f(a), f(b)) : P.less(f(a), f(b)); }
-  function setLang(k){ L = TXT[k] || TXT.ar; el.dir = k === 'en' ? 'ltr' : 'rtl'; el.lang = k; el.querySelectorAll('[data-t]').forEach(x => { x.textContent = L[x.dataset.t]; }); el.querySelectorAll('.ljc > i').forEach(x => { x.textContent = k === 'en' ? '▶' : '◀'; }); $('ljX').setAttribute('aria-label', L.exit); angle(ang); $('ljGo').textContent = stage === 'done' ? L.again : L.go;
+  function setLang(k){ L = TXT[k] || TXT.ar; el.dir = k === 'en' ? 'ltr' : 'rtl'; el.lang = k; el.querySelectorAll('[data-t]').forEach(x => { x.textContent = L[x.dataset.t]; }); el.querySelectorAll('.ljc > i').forEach(x => { x.textContent = k === 'en' ? '▶' : '◀'; }); $('ljX').setAttribute('aria-label', L.exit); angle(ang); again();
     if (on && J){ spec(); if (stage === 'done'){ numbers(2); doneMsg(); edgeTags(true); } else if (stage === 'blank'){ numbers(0); blankMsg(); } } }
   /* Edge thickness where it matters: outer side and top of the cut lens (each the thickest spot of its sector), so a cylinder shows that the two differ.
      Shown only from MID up (yellow), BIG is orange; a normal lens stays clean. Plus lenses carry their thickness in the centre instead. */
   const MID = 4, BIG = 6;
+  function cmpTag(E){   // comparing: one label per lens, at its thickest place
+    const g = new THREE.Group(), tone = t => t >= BIG ? ['#f0502a', '#ffd2c2', mats.tagBig] : t >= MID ? ['#facc15', '#fff3b0', mats.tagMid] : ['#a3e635', '#ecfccb', mats.line], put = (w, h, d, X, Y, Z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(X, Y, Z); b.layers.set(1); b.renderOrder = 6; g.add(b); };
+    const T0 = E.q.map(p => { const k = E.zAt(p.x, p.y); return k[0] - k[1]; }), n = J.eyes.indexOf(E);
+    if (std) (old ??= [])[n] = T0;
+    else if (old?.[n]?.length === E.N && !J.plus){   // the part of the standard lens's edge that this lens does not have
+      const P = [], ix = []; E.q.forEach((p, i) => { const b = E.zAt(p.x, p.y)[1]; P.push(p.x, p.y, b, p.x, p.y, b - Math.max(0, old[n][i] - T0[i])); const a = i * 2, c = (i + 1) % E.N * 2; ix.push(a, a + 1, c, c, a + 1, c + 1); });
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setIndex(ix); const m = new THREE.Mesh(q, mats.gone); m.layers.set(1); m.renderOrder = 3.7; g.add(m);
+      const V = []; for (let i = 0; i < E.N; i += 3) V.push(new THREE.Vector3(P[i * 6 + 3], P[i * 6 + 4], P[i * 6 + 5])); const l = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(V, true), 220, 0.16, 6, true), mats.ghost); l.layers.set(1); l.renderOrder = 4; g.add(l); }
+    let t = E.tc, x = 0, y = 0, z = E.zAt(0, 0); if (!J.plus) E.q.forEach(p => { const k = E.zAt(p.x, p.y); if (k[0] - k[1] > t){ t = k[0] - k[1]; x = p.x; y = p.y; z = k; } });
+    const c = tone(t), R = Math.hypot(x, y) || 1, at = J.plus ? [0, 0] : [x + x / R * 5, y + y / R * 5], s = label(mm(t), c[0], c[1], 17);
+    if (!J.plus){ put(0.8, 0.8, t, at[0], at[1], (z[0] + z[1]) / 2, c[2]); for (const q of z) put(4, 0.5, 0.5, x + x / R * 3, y + y / R * 3, q, c[2]); }
+    s.position.set(at[0], at[1] + (J.plus ? -9 : 0), z[1] - 9); g.add(s); E.piv.add(g); E.tags = g; }
   function edgeTags(show){ for (const E of J.eyes){
       if (E.tags){ E.piv.remove(E.tags); E.tags.traverse(o => { o.geometry?.dispose(); if (o.isSprite){ o.material.map.dispose(); o.material.dispose(); } }); E.tags = null; }
       if (!show || J.flat) continue;
+      if (cmp){ cmpTag(E); continue; }
       const { ocx, ocy, S } = E.e.lab, g = new THREE.Group(), sec = {}, tone = t => t >= BIG ? ['#f0502a', '#ffd2c2', mats.tagBig] : t >= MID ? ['#facc15', '#fff3b0', mats.tagMid] : ['#a3e635', '#ecfccb', mats.line];
       S.forEach((p, i) => { const z = E.zAt(E.q[i].x, E.q[i].y), t = z[0] - z[1], a = Math.atan2(p.y, p.x * E.sgn) * 180 / Math.PI, k = Math.abs(a) <= 38 ? 'out' : a > 52 && a < 128 ? 'up' : a < -52 && a > -128 ? 'down' : Math.abs(a) > 142 ? 'in' : null; if (k && !(sec[k]?.t >= t)) sec[k] = { t, p, z }; });
       const add = (k, o, dx, dy, gap) => { const c = tone(o.t), x = o.p.x - ocx + dx * gap, y = o.p.y - ocy + dy * gap, put = (w, h, d, X, Y, Z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), c[2]); m.position.set(X, Y, Z); m.layers.set(1); m.renderOrder = 6; g.add(m); };
@@ -188,13 +207,13 @@ export function createJourney({ THREE, scene, controls, mats, api }){
       if (J.plus && E.tc >= MID){ const c = tone(E.tc), s = label(`${L.at.mid} ${E.tc.toFixed(1)}`, c[0], c[1], 23); s.position.set(0, -9, 1); g.add(s); }
       else if (!J.plus && out && up && Math.max(out.t, up.t, down?.t ?? 0) >= MID){ add('out', out, E.sgn, 0, 8); add('up', up, 0, 1, 6); if (down && down.t >= MID && down.t > up.t + 0.6) add('down', down, 0, -1, 6); if (inn && inn.t >= MID && inn.t > out.t) add('in', inn, -E.sgn, 0, 4); }
       E.piv.add(g); E.tags = g; } }
-  function toDone(){
-    stage = 'done'; J.root.visible = true; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); $('ljGo').textContent = L.again; $('ljGo').disabled = false; numbers(2);
+  function toDone(fresh = false){
+    stage = 'done'; J.cmp = held ?? api.compare(); if (std && same(J.cmp)) return mine(); J.root.visible = true; J.root.position.set(0, 0, 0); J.wheels.forEach(w => w.visible = false); again(); $('ljGo').disabled = false; numbers(2);
     J.eyes.forEach(E => { E.body.visible = E.line.visible = false; E.real.forEach(m => m.visible = true); E.piv.position.copy(E.rest.p); E.piv.quaternion.copy(E.rest.q); E.ghost.visible = withBlank; E.plus.visible = true; E.plus.scale.setScalar(0.65); E.plus.rotation.z = 0; }); fade(0); frameShown(withFrame); chips(); spec(); views('done');
-    doneMsg(); edgeTags(true); angle(ang === 'front' && !J.seen ? 'iso' : ang); J.seen = true;
+    doneMsg(); edgeTags(true); angle(fresh ? 'iso' : ang);
     api.poke();
   }
-  function go(){ if (stage === 'run') return; if (stage === 'done') toBlank(); J.seen = false; stage = 'run'; frameShown(true); t0 = performance.now(); J.last = t0; $('ljGo').disabled = true; views('run'); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); J.cams = 0; J.spin = 0; }
+  function go(){ if (stage === 'run') return; if (stage === 'done'){ mine(); withBlank = true; toBlank(); } stage = 'run'; frameShown(true); t0 = performance.now(); J.last = t0; $('ljGo').disabled = true; views('run'); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); J.cams = 0; J.spin = 0; }
 
   function tick(now){
     if (!on || !J) return false;
@@ -221,22 +240,25 @@ export function createJourney({ THREE, scene, controls, mats, api }){
       J.root.position.set(0, -95 * (1 - f), -10 * (1 - f));
       J.eyes.forEach(E => { const wait = V3.set(E.rest.p.x, E.rest.p.y, E.rest.p.z + 34), a = home(E).clone(); wait.set(E.rest.p.x, E.rest.p.y, E.rest.p.z + 34); a.lerp(wait, f).lerp(E.rest.p, push); E.piv.position.copy(a); E.piv.quaternion.slerpQuaternions(Q.identity(), E.rest.q, f); });
       if (t >= T.seat && J.cams < 3){ J.cams = 3; J.flash = now; J.eyes.forEach(E => { E.body.visible = false; E.real.forEach(m => m.visible = true); E.ghost.visible = true; }); numbers(2); step(L.seat); api.cam([0.78, 0.5, 0.56], 226, [4, lift(), -14], 1500); try{ navigator.vibrate?.(25); }catch(e){} }
-      if (t >= T.end){ toDone(); el.querySelector('[data-v=spin]').classList.toggle('on', api.spin(true)); }
+      if (t >= T.end){ toDone(true); el.querySelector('[data-v=spin]').classList.toggle('on', api.spin(true)); }
     }
     $('ljGo').style.setProperty('--p', Math.min(100, t / T.end * 100) + '%'); stepDust(dt); return true;
   }
   function place(){ const fs = document.body.classList.contains('fs'), box = fs ? api.stage : api.panel; if (el.parentElement !== box) box.prepend(el); if (!fs && on) box.scrollTop = 0; }   // under the picture; over it only in full screen
   function open(){ if (on) return close(); api.ensureFrame(); on = true; place(); withFrame = withBlank = true; loadFace(); document.body.classList.add('ljon'); if (!build()){ close(); return; } toBlank(); }
-  function close(){ if (!on) return; on = false; stage = 'off'; api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); drop(); document.body.classList.remove('ljon'); api.restore(); api.poke(); }
-  function rebuilt(){ if (!on) return; if (face && J) J.g.remove(face); J = null; const was = stage; scene.children.filter(o => o.userData.lj).forEach(o => scene.remove(o)); if (!build()) return close(); was === 'done' ? toDone() : toBlank(was === 'blank'); }   // a new Rx / index / frame → same stage, new numbers
+  function close(){ if (!on) return; on = false; stage = 'off'; api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); drop(); mine(); document.body.classList.remove('ljon'); api.restore(); api.poke(); }
+  function rebuilt(){ if (!on) return; if (!held) old = null; if (std && !held){ std = false; return api.standard(false); } if (face && J) J.g.remove(face); J = null; const was = stage; scene.children.filter(o => o.userData.lj).forEach(o => scene.remove(o)); if (!build()) return close(); was === 'done' ? toDone() : toBlank(was === 'blank'); }   // a new Rx / index / frame → same stage, new numbers (and back from "before" to the chosen lens)
   controls.addEventListener('start', () => { if (on){ api.hold(); api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); } });   // a finger on the model always wins over the camera move
   el.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { const v = b.dataset.v;
     if (v === 'ghost'){ withBlank = !withBlank; chips(); doneMsg(); J.eyes.forEach(E => E.ghost.visible = withBlank); }
     else if (v === 'frame'){ withFrame = !withFrame; chips(); frameShown(withFrame); }
     else if (v === 'spin') b.classList.toggle('on', api.spin());
-    else {   // one button walks through the angles
-      api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); const P = stage === 'blank', O = P ? ['front', 'side', 'top'] : ['iso', 'front', 'side', 'top'], k = O[(O.indexOf(ang) + 1) % O.length], F = k === 'front'; angle(k);
-      api.cam({ iso:[0.78, 0.5, 0.56], front:[0, P ? 0 : 0.03, 1], side:[1, 0.06, 0.02], top:[0, 1, 0.24] }[k], P ? (F ? CAM : 330) : F ? 242 : 228, P ? [0, -4, F ? -14 : -62] : k === 'top' ? [0, 0, withFrame ? -40 : 0] : [k === 'iso' ? 4 : 0, lift(), F ? -10 : k === 'iso' ? -14 : -40], 650); } api.poke(); }));
+    else { api.spin(false); el.querySelector('[data-v=spin]').classList.remove('on'); const O = stage === 'blank' ? ['front', 'side', 'top'] : cmp ? ['close', 'iso', 'front', 'side', 'top'] : ['iso', 'front', 'side', 'top']; look(O[(O.indexOf(ang) + 1) % O.length]); }   // one button walks through the angles
+    api.poke(); }));
+  el.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => show(b.dataset.s === 'std')));
+  function look(k){ const P = stage === 'blank', F = k === 'front'; angle(k);
+      if (k === 'close'){ const w = J.eyes[0].cut >= J.eyes[1].cut ? J.eyes[0] : J.eyes[1]; return api.cam([0, 1, 0.12], 98, [w.rest.p.x + w.sgn * 9, w.rest.p.y, w.rest.p.z - 1], 650); }   // the thicker lens, near enough to see its edge
+      api.cam({ iso:[0.78, 0.5, 0.56], front:[0, P ? 0 : 0.03, 1], side:[1, 0.06, 0.02], top:[0, 1, 0.24] }[k], P ? (F ? CAM : 330) : F ? 242 : 228, P ? [0, -4, F ? -14 : -62] : k === 'top' ? [0, 0, withFrame ? -40 : 0] : [k === 'iso' ? 4 : 0, lift(), F ? -10 : k === 'iso' ? -14 : -40], 650); }
   $('ljGo').addEventListener('click', go); $('ljX').addEventListener('click', close);
   setLang('ar');
   return { el, setLang, place, open, close, tick, rebuilt, get on(){ return on; }, seek(s){ if (stage !== 'run') go(); t0 = performance.now() - s * 1000; } };

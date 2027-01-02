@@ -252,8 +252,12 @@
   .ljv i{ font-style:normal; font-size:14px; } .ljv [data-v=frame]:not(.on), .ljv [data-v=ghost]:not(.on){ opacity:.55; }
   .ljm{ text-align:center; text-wrap:balance; color:#ecfccb; font-size:14px; font-weight:700; line-height:1.65; } .ljm small{ display:block; font-size:13px; font-weight:700; opacity:.92; } .ljm b{ color:var(--lime); font-size:1.15em; } .ljm button{ background:none; border:none; border-bottom:1px solid; color:var(--lime); font:inherit; padding:0 2px; cursor:pointer; }
   .ljb{ display:flex; gap:8px; } .ljb button{ min-height:46px; border-radius:12px; font-weight:800; font-size:16px; cursor:pointer; border:1px solid var(--lime); } #ljGo{ flex:1; background:var(--lime); color:#0b1a0f; } #ljGo:disabled{ color:#ecfccb; font-size:14px; background:linear-gradient(to left, #2f6b2a var(--p, 0%), #12261a var(--p, 0%)); } #lj[dir=ltr] #ljGo:disabled{ background:linear-gradient(to right, #2f6b2a var(--p, 0%), #12261a var(--p, 0%)); } #ljX{ width:52px; background:none; color:var(--lime); }
-  body.fs #viewport > #lj .lji{ display:none; } body.fs #splitLock{ display:none !important; }
+  body.fs #viewport > #lj .lji:not(:has(.gone)){ display:none; } body.fs #splitLock{ display:none !important; }
   body.lab.fs:not(.ljon) .views{ left:58px !important; right:8px !important; width:auto !important; flex-wrap:nowrap; justify-content:space-between; } body.lab.fs #fsBtn{ left:8px !important; right:auto !important; bottom:8px !important; width:40px !important; height:36px !important; }
+  .lji .gone{ color:#fdba74; font-weight:700; }
+  /* before / after: the standard lens and the chosen one in the same frame */
+  .ljs{ display:none; flex:1; border:1px solid var(--lime); border-radius:12px; overflow:hidden; } #lj[data-cmp="1"] .ljs{ display:grid; grid-template-columns:1fr 1fr; } #lj[data-cmp="1"] #ljGo{ flex:none; width:52px; background:none; color:var(--lime); }
+  .ljb .ljs button{ min-width:0; border:none; border-radius:0; background:#0a1a10; color:#d9f99d; font-size:14px; line-height:1.25; padding:3px 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ljs small{ display:block; font-size:11px; font-weight:600; opacity:.85; } .ljb .ljs button.on{ background:var(--lime); color:#0b1a0f; }
   /* lens type: 3 flags → the types of that country (experimental mode; the stable app keeps the design buttons) */
   #types{ display:none; } body.lab #types{ display:block; } body.lab .dsg{ display:none; }
   .flags{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px; direction:ltr; } .flags button, .kinds button{ background:#050f08; color:#ecfccb; border:1px solid #a3e63533; border-radius:12px; cursor:pointer; font-weight:800; } .flags button{ display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px; font-size:13px; padding:4px; } .flags svg{ width:27px; height:18px; border-radius:3px; flex:none; } .flags button.on{ border-color:var(--lime); background:#173a22; }
@@ -1421,7 +1425,7 @@ function buildFrameHardware(root, eyes){
 /* =====================================================================
    7) SAFE REBUILD (old model stays on screen if anything fails)
    ===================================================================== */
-let root = null, needsRebuild = true, lastStats = null, lastEyes = null, journey = null;
+let asStandard = false, root = null, needsRebuild = true, lastStats = null, lastEyes = null, journey = null;
 function disposeTree(o){ o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }
 function validate(o){
   o.traverse(c => {
@@ -1453,7 +1457,9 @@ function rebuild(){
      (top edge stays put, the lower rim swings toward the cheeks = −Z). Temples are built later in world space
      from the hinge positions, so they stay level. Lens thickness / optics are not changed by this. */
   const front = new THREE.Group();
-  const topY = state.B / 2;
+  const topY = state.B / 2, keep = state;
+  if (asStandard) state = { ...keep, index:1.5, design:'spheric' };   // "before" view: the standard lens in the same frame and Rx; the chosen lens stays in the settings
+  try{
   front.position.set(0, topY, 0);
   front.rotation.x = THREE.MathUtils.degToRad(state.panto);
   newRoot.add(front);
@@ -1468,6 +1474,7 @@ function rebuild(){
   newRoot.updateMatrixWorld(true);
   if (state.showFrame) buildFrameHardware(newRoot, eyes);
   validate(newRoot);
+  } finally { state = keep; }
   if (root){ scene.remove(root); disposeTree(root); }
   root = newRoot; scene.add(root);
   lastStats = { R:eyes.R.stats, L:eyes.L.stats }; lastEyes = eyes; journey?.rebuilt();
@@ -4309,7 +4316,7 @@ function animate(now){
 /* ---- 🧿 Lens journey: blank → edging → mounted (ai/lens-journey.js) ---- */
 { const M = (c, o) => new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:o, depthWrite:false, side:THREE.DoubleSide, toneMapped:false }); let wasHidden = false;
   journey = createJourney({ THREE, scene, controls, mats:{ lens:lensMat, edge:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.5, transparent:true, opacity:0.85, side:THREE.DoubleSide, depthWrite:false }), ar:arMat, line:M(0xa3e635, 1), ghost:M(0xfb923c, 0.9), ghostCap:new THREE.MeshPhysicalMaterial({ color:0xffb27a, roughness:0.06, transparent:true, opacity:0.16, envMapIntensity:1.6, specularIntensity:1, side:THREE.DoubleSide, depthWrite:false }),
-    wallFar:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.5, transparent:true, opacity:0.5, side:THREE.BackSide, depthWrite:false }), wallNear:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.35, transparent:true, opacity:0.5, side:THREE.FrontSide, depthWrite:false }), dim:M(0xffd9b0, 1), tagMid:M(0xfacc15, 1), tagBig:M(0xf0502a, 1), plus:M(0xff3b3b, 1), plusBack:M(0xffffff, 0.75), iris:M(0xdff3ff, 0.85),
+    wallFar:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.5, transparent:true, opacity:0.5, side:THREE.BackSide, depthWrite:false }), wallNear:new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.35, transparent:true, opacity:0.5, side:THREE.FrontSide, depthWrite:false }), dim:M(0xffd9b0, 1), tagMid:M(0xfacc15, 1), tagBig:M(0xf0502a, 1), gone:M(0xfb923c, 0.42), plus:M(0xff3b3b, 1), plusBack:M(0xffffff, 0.75), iris:M(0xdff3ff, 0.85),
     facePre:new THREE.MeshBasicMaterial({ colorWrite:false }),
     face:new THREE.ShaderMaterial({ transparent:true, depthWrite:false, uniforms:{ uA:{ value:0 } },
       vertexShader:`varying vec3 vN, vP; varying float vY; void main(){ vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; vY = position.y; gl_Position = projectionMatrix * p; }`,
@@ -4319,6 +4326,7 @@ function animate(now){
     dust:new THREE.PointsMaterial({ color:0xeaf6ff, size:1.5, transparent:true, opacity:0.75, depthWrite:false }) },
     api:{ load:(u, ok, no) => new GLTFLoader().load(u, ok, undefined, no), hold:() => { tween = null; },
       zero:() => ['R', 'L'].every(k => !state[k].sph && !state[k].cyl),
+      standard:v => { asStandard = v; applyMaterials(); needsRebuild = false; try{ rebuild(); }catch(e){ asStandard = false; needsRebuild = true; } },
       compare:() => { const i = state.index, d = state.design, altIndex = Math.max(1.6, autoIndex()); return { index:i, design:d, tier:state.tier, std:thickOf(1.5, 'spheric'), protStd:protOf(1.5, 'spheric'), now:thickOf(i, d), alt:thickOf(altIndex, 'aspheric'), altIndex }; },
       spec:() => `${state.index.toFixed(2)} ${state.tier ? typeOf(state.tier)[1] : DESIGN_NAMES[state.design] || ''}`, stage:viewport, panel:document.getElementById('panel'),
       spin:(v = !spinning) => { spinning = v; controls.autoRotate = v; controls.autoRotateSpeed = -3.5; return v; },
@@ -4590,7 +4598,7 @@ window.__sim = { parseRx, rebuild, get tr(){ return { trView, trHandles }; }, ge
 <div id="updCard"><div class="uh">🆕 الجديد في التحديث <b id="updVer"></b></div><ul id="updList"></ul><div class="ub"><button id="updNow">⟳ حدّث دلوقتي</button><button id="updLater">بعدين</button></div></div>
 <script>
 /* ⟳ Update: checks version.json; shows what's new; tap to wipe the offline copy and load the newest version */
-const APP_V = 145;
+const APP_V = 146;
 // 🔥 if the rimless model is already on the phone, get it ready in the background a few seconds after start (its own worker → no UI stall)
 window.addEventListener('load', () => setTimeout(() => { const go = () => import('./ai/rimless.js').then(m => m.prewarmRimless()).catch(() => {});
   if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout:6000 }); else go(); }, 4000));
